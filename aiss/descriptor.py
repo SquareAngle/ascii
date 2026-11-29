@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from numba import njit
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import correlate1d, gaussian_filter1d
 from scipy.sparse import csr_matrix
 
 
@@ -17,6 +17,9 @@ class Shape:
 class AISS:
     def __init__(self, width: int, height: int, sigma: float):
         self.width, self.height, self.sigma = width, height, sigma
+        impulse = np.zeros(7)
+        impulse[3] = 1.0
+        self.kernel = gaussian_filter1d(impulse, sigma, radius=3, mode="constant") if sigma > 1e-15 else None
         self.radius = min(width, height) / 2
         self.anchors = tuple((x, y) for y in range(1, height, 2) for x in range(1, width, 2))
         # The central disk begins at zero. Its outer edge and the next four
@@ -40,8 +43,11 @@ class AISS:
         self.compact = self.operator[active]
 
     def _blur(self, image: np.ndarray) -> np.ndarray:
-        return gaussian_filter(image.reshape(self.height, self.width).astype(float), self.sigma,
-                               radius=3, mode="constant").ravel()
+        blurred = image.reshape(self.height, self.width).astype(float)
+        if self.kernel is not None:
+            for axis in (0, 1):
+                correlate1d(blurred, self.kernel, axis=axis, output=blurred, mode="constant")
+        return blurred.ravel()
 
     def describe(self, image: np.ndarray) -> Shape:
         return Shape((self.operator @ self._blur(image)).reshape(-1, 60), float(image.sum()))
@@ -54,22 +60,35 @@ def distance(first: Shape, second: Shape) -> float:
     return float(np.linalg.norm(first.histogram - second.histogram, axis=1).sum() / mass)
 
 
+@njit(inline="always")
+def anchor_distance(query, glyph, start, stop):
+    squared = 0.0
+    for index in range(start, stop):
+        delta = query[index] - glyph[index]
+        squared += delta * delta
+    return np.sqrt(squared)
+
+
 @njit(cache=True)
-def nearest(query, ink, glyphs, glyph_ink, offsets):
-    best_index, best_score = 0, np.inf
+def nearest(query, ink, glyphs, glyph_ink, offsets, hint=0):
+    # Score the hint exactly to give the ordered scan a tighter initial bound.
+    best_index = hint
+    total = 0.0
+    for anchor in range(len(offsets) - 1):
+        total += anchor_distance(query, glyphs[hint], offsets[anchor], offsets[anchor + 1])
+    best_score = total / (ink + glyph_ink[hint])
     for glyph in range(len(glyphs)):
+        if glyph == hint:
+            continue
         mass = ink + glyph_ink[glyph]
         cutoff = best_score * mass
         total = 0.0
         for anchor in range(len(offsets) - 1):
-            squared = 0.0
-            for index in range(offsets[anchor], offsets[anchor + 1]):
-                delta = query[index] - glyphs[glyph, index]
-                squared += delta * delta
-            total += np.sqrt(squared)
-            if total > cutoff:
+            total += anchor_distance(query, glyphs[glyph], offsets[anchor], offsets[anchor + 1])
+            # The first glyph wins ties, including when division rounds to a tie.
+            if total > cutoff and (glyph > best_index or total / mass > best_score):
                 break
         score = total / mass
-        if score < best_score:
+        if score < best_score or (score == best_score and glyph < best_index):
             best_index, best_score = glyph, score
     return best_index, best_score

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from aiss.config import FontConfig
-from aiss.descriptor import AISS, Shape, distance
+from aiss.descriptor import AISS, Shape, distance, nearest
 from aiss.glyphs import glyph_bank
 
 
@@ -73,6 +73,15 @@ def test_compiled_candidate_ranking_matches_reference(bank):
         match, score = bank.match(mask)
         assert match == bank.font.characters[np.argmin(scores)]
         assert score == pytest.approx(min(scores), abs=1e-12)
+
+
+def test_nearest_hint_preserves_first_glyph_on_ties():
+    query = np.array([1.0, 0.0, 2.0])
+    glyphs = np.array([[0.0, 0.0, 2.0], [2.0, 0.0, 2.0], [5.0, 0.0, 1.0]])
+    inks = np.ones(3, dtype=np.int64)
+    offsets = np.array([0, 1, 3])
+    for hint in range(len(glyphs)):
+        assert nearest(query, 3, glyphs, inks, offsets, hint) == (0, 0.25)
 
 
 def test_small_shift_tolerated_and_rotation_and_scale_distinguished(bank):

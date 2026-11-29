@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore saved AISS runs from original sketch to fitted vectors and ASCII art.">
+  <title>ASCII Gallery</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script src="catalog.js" defer></script>
+  <script src="viewer.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="brand-mark" aria-hidden="true">&gt;_</span>
+      <h1>ASCII Gallery</h1>
+      <a href="../../docs/method.md" class="method-link">About AISS</a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="browser-panel" aria-labelledby="examples-heading">
+      <div class="browser-header">
+        <div class="browser-title">
+          <h2 id="examples-heading">Examples</h2>
+          <p id="results-count" aria-live="polite"></p>
+        </div>
+        <label class="sr-only" for="search">Search examples</label>
+        <div class="search-control">
+          <span aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="Search examples" autocomplete="off">
+        </div>
+        <div class="filter-row">
+          <label id="collection-control" class="field collection-picker" for="collection" hidden>
+            Collection
+            <select id="collection">
+              <option value="">All collections</option>
+              <option value="photo">Photo experiments</option>
+            </select>
+          </label>
+          <label class="field" for="category">
+            Category
+            <select id="category"><option value="">All categories</option></select>
+          </label>
+          <label class="field" for="sort">
+            Sort by
+            <select id="sort">
+              <option value="gallery">Gallery order</option>
+              <option value="category">Category</option>
+              <option value="name">Name</option>
+              <option value="score">Final score</option>
+              <option value="gain">Score reduction</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <ul class="example-list" id="example-list" aria-label="Matching examples"></ul>
+    </aside>
+
+    <article class="example-detail" id="example-detail" aria-labelledby="example-title" hidden>
+      <header class="detail-header">
+        <div class="detail-heading">
+          <p class="category-name" id="example-category"></p>
+          <h2 id="example-title"></h2>
+          <p class="example-description" id="example-description"></p>
+        </div>
+        <nav class="example-nav" aria-label="Browse matching examples">
+          <button id="previous" type="button">Previous</button>
+          <span id="position"></span>
+          <button id="next" type="button">Next</button>
+        </nav>
+      </header>
+
+      <div class="run-bar">
+        <dl class="run-summary">
+          <div><dt>Grid</dt><dd id="dimensions"></dd></div>
+          <div><dt>Proposals</dt><dd id="iterations"></dd></div>
+          <div><dt>Best score</dt><dd id="score"></dd></div>
+          <div id="generation-summary" hidden><dt>Photo → SVG</dt><dd id="generation-runtime"></dd></div>
+          <div><dt>AISS runtime</dt><dd id="runtime"></dd></div>
+        </dl>
+        <label id="variant-control" class="field run-picker" for="variant" hidden>
+          Run
+          <select id="variant"></select>
+        </label>
+      </div>
+
+      <section id="conversion-stages" class="stages" aria-label="Conversion stages">
+        <figure class="stage">
+          <figcaption>
+            <h3 id="original-heading">Original</h3>
+            <span id="source-format" class="stage-note"></span>
+          </figcaption>
+          <div id="original-art" class="artboard"></div>
+        </figure>
+
+        <figure class="stage">
+          <figcaption>
+            <h3 id="vector-heading">Vectorized</h3>
+            <div class="mode-switch" role="group" aria-label="Vector drawing">
+              <button id="sketch" type="button" aria-pressed="false" hidden>Sketch</button>
+              <button id="fitted" type="button" aria-pressed="true">Fitted</button>
+              <button id="deformed" type="button" aria-pressed="false">Deformed</button>
+            </div>
+          </figcaption>
+          <div id="vector-art" class="artboard"></div>
+        </figure>
+
+        <figure class="stage ascii-stage">
+          <figcaption>
+            <h3>ASCII</h3>
+            <div class="ascii-controls">
+              <div class="mode-switch" role="group" aria-label="ASCII rendering">
+                <button id="initial" type="button" aria-pressed="false">Initial</button>
+                <button id="final" type="button" aria-pressed="true">Final</button>
+              </div>
+              <button id="expand-ascii" class="ascii-expand" type="button"
+                      aria-expanded="false" aria-controls="conversion-stages">Expand pane</button>
+            </div>
+          </figcaption>
+          <div class="artboard ascii-art" id="ascii-art">
+            <pre id="ascii-text" tabindex="0" aria-label="Exact ASCII text"></pre>
+          </div>
+        </figure>
+      </section>
+
+      <div class="ascii-actions" aria-label="ASCII text actions">
+        <p id="copy-status" role="status"></p>
+        <button type="button" id="copy">Copy ASCII</button>
+        <button type="button" id="download">Download .txt</button>
+      </div>
+
+      <section class="run-detail" aria-labelledby="run-detail-heading">
+        <header>
+          <h3 id="run-detail-heading">Run details</h3>
+          <a id="run-metadata" href="">View JSON</a>
+        </header>
+        <dl class="run-metadata">
+          <div><dt>Initial score</dt><dd id="initial-score"></dd></div>
+          <div><dt>Accepted moves</dt><dd id="accepted"></dd></div>
+          <div><dt>Best proposal</dt><dd id="best-iteration"></dd></div>
+          <div><dt>Seed</dt><dd id="seed"></dd></div>
+          <div><dt>Stopping reason</dt><dd id="stopping"></dd></div>
+        </dl>
+        <p class="source-credit" id="source-credit"></p>
+      </section>
+    </article>
+
+    <section class="empty-state" id="empty-state" hidden>
+      <h2>No matching examples</h2>
+      <p>Try another search or category.</p>
+      <button type="button" id="clear-filters">Clear filters</button>
+    </section>
+    <noscript>Enable JavaScript to browse the saved examples.</noscript>
+  </main>
+</body>
+</html>

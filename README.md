@@ -40,6 +40,14 @@ Polyline JSON uses `{"size": [42, 35], "polylines": [[[4, 30], [20, 5], [38, 30]
 
 After the single-image checks, use `convert_batch(paths, config=config, workers=2)` for local batches. It returns results in input order with a stable seed derived from each supplied path and the base seed, plus a per-file error when conversion fails. In a standalone script, call it under `if __name__ == "__main__":` so process startup works on macOS and Windows.
 
+For large batches, use `iter_batch(paths, config=config, workers=4)` and save each result as it arrives. It yields the same outcomes in input order and keeps a bounded queue of conversions, so you can stream a file manifest and avoid retaining all results in memory. Use `workers=1` to run in the calling process.
+
+## Browse the saved runs
+
+Open [the HTML viewer](evaluation/viewer/index.html) in a browser from this checkout. Filter and sort examples, follow each drawing from the original sketch to fitted vectors and ASCII, and copy or download the exact text. Ring and domed chapel also include alternate runs. Regenerate the viewer catalog with `python -m evaluation.build_viewer` after updating the evaluation results.
+
+To share the gallery, run `python -m evaluation.build_viewer --standalone dist/ascii-gallery.html` and send the resulting HTML file. Recipients can open it directly in a browser. It includes the drawings, saved runs, font, and downloadable text and metadata.
+
 ## Reproduction
 
 [Method specification](docs/method.md) · [Dataset report](docs/datasets.md) · [Gallery and exact text](evaluation/GALLERY.md) · [Evaluation and commands](docs/evaluation.md)

@@ -7,7 +7,7 @@ import time
 import numpy as np
 
 from .deformation import Deformation
-from .geometry import rasterize, segment_cells, segment_pixels
+from .geometry import rasterize, segment_cells, segment_footprint
 
 
 @dataclass(frozen=True)
@@ -21,12 +21,11 @@ class SegmentFootprint:
 
 
 def footprint(start, end, grid):
-    cells, indices = segment_pixels(start, end, grid.cell_width, grid.cell_height, grid.columns)
+    cells, indices, lengths = segment_footprint(start, end, grid.cell_width, grid.cell_height, grid.columns)
     pixels = {}
     for cell, index in zip(cells.tolist(), indices.tolist()):
         pixels.setdefault(cell, []).append(index)
-    lengths = dict(segment_cells(start, end, grid.cell_width, grid.cell_height, grid.columns))
-    return SegmentFootprint(pixels, lengths)
+    return SegmentFootprint(pixels, dict(lengths))
 
 
 @dataclass(frozen=True)
@@ -41,6 +40,8 @@ EMPTY = Cell()
 
 
 def score_cell(character, matching_error, lengths, costs):
+    if len(lengths) == 1 and lengths[0]:
+        return Cell(True, character, matching_error, matching_error * costs[0])
     denominator = sum(lengths)
     deformation = (
         math.fsum((length / denominator) * cost for length, cost in zip(lengths, costs))
@@ -66,7 +67,8 @@ class Objective:
         self.affected = [self.deformation.affected(tuple(edges)) for edges in self.incident]
         self.cells = [self._cell(sorted(edges), cell, {}, {}) for cell, edges in enumerate(self.members)]
         self.occupied = sum(cell.occupied for cell in self.cells)
-        self.total = math.fsum(cell.energy for cell in self.cells)
+        self.energies = [cell.energy for cell in self.cells]
+        self.total = math.fsum(self.energies)
 
     @property
     def energy(self):
@@ -106,7 +108,8 @@ class Objective:
             updated_costs = self.deformation.costs(self.vertices, affected)
             if not np.isfinite(updated_costs).all():
                 return None
-            costs = dict(zip(affected, updated_costs.tolist()))
+            costs = {edge: cost for edge, cost in zip(affected, updated_costs.tolist())
+                     if cost != self.costs[edge]}
             footprints, geometry_changed = {}, set()
             for edge in self.incident[vertex]:
                 a, b = self.drawing.edges[edge]
@@ -123,18 +126,22 @@ class Objective:
             for cell in updated.cells:
                 members[cell].add(edge)
         affected_cells = geometry_changed.copy()
-        for edge in affected:
+        for edge in costs:
             affected_cells.update(self.footprints[edge].cells)
         cells = {}
+        energies = self.energies.copy()
+        occupied = self.occupied
         for cell in sorted(affected_cells):
             edges = sorted(members.get(cell, self.members[cell]))
             cached = None if cell in geometry_changed else self.cells[cell]
-            cells[cell] = self._cell(edges, cell, footprints, costs, cached)
-        occupied = self.occupied + sum(cell.occupied - self.cells[i].occupied for i, cell in cells.items())
+            updated = self._cell(edges, cell, footprints, costs, cached)
+            cells[cell] = updated
+            energies[cell] = updated.energy
+            occupied += updated.occupied - self.cells[cell].occupied
         # Summing cached and updated terms avoids cancellation when a rejected or
         # exploratory state gives one segment a very large exponential penalty.
         try:
-            total = math.fsum(cells.get(i, cell).energy for i, cell in enumerate(self.cells))
+            total = math.fsum(energies)
         except OverflowError:
             return None
         if not math.isfinite(total):
@@ -151,6 +158,7 @@ class Objective:
             self.members[cell] = edges
         for cell, updated in proposal.cells.items():
             self.cells[cell] = updated
+            self.energies[cell] = updated.energy
         self.occupied = proposal.occupied
         self.total = proposal.total
 

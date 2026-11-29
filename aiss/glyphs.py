@@ -37,6 +37,7 @@ class GlyphBank:
         ])
         self.inks = self.masks.sum(axis=(1, 2))
         self.histograms = np.stack([self.aiss.compact @ self.aiss._blur(mask) for mask in self.masks])
+        self.hints = np.zeros(font.cell_width * font.cell_height + 1, dtype=np.int64)
         self._match_cached = lru_cache(maxsize=16384)(self._match)
 
     def match(self, mask: np.ndarray) -> tuple[str, float]:
@@ -48,7 +49,8 @@ class GlyphBank:
         if not ink:
             return " ", 0.0
         query = self.aiss.compact @ self.aiss._blur(mask)
-        index, score = nearest(query, ink, self.histograms, self.inks, self.aiss.offsets)
+        index, score = nearest(query, ink, self.histograms, self.inks, self.aiss.offsets, self.hints[ink])
+        self.hints[ink] = index
         return self.font.characters[index], score
 
 

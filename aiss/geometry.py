@@ -175,3 +175,10 @@ def segment_pixels(start, end, cell_width, cell_height, columns):
         cells[i] = (y // cell_height) * columns + x // cell_width
         flat[i] = (y % cell_height) * cell_width + x % cell_width
     return cells, flat
+
+
+@njit(cache=True)
+def segment_footprint(start, end, cell_width, cell_height, columns):
+    cells, indices = segment_pixels(start, end, cell_width, cell_height, columns)
+    lengths = segment_cells(start, end, cell_width, cell_height, columns)
+    return cells, indices, list(lengths.items())

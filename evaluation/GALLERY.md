@@ -1,5 +1,10 @@
 # ASCII reproduction gallery
 
+[Open the interactive HTML viewer](viewer/index.html) to browse the complete set by category, compare saved runs, and explore the conversion stages.
+Use **Expand pane** to give the ASCII more room. Runs with 64 or more columns open expanded.
+
+The local SwiftSketch pilot adds source images, generated sketches, silhouette baselines, and ASCII results to the gallery. With the pilot files present, run `python -m evaluation.build_viewer --photo-pilot dist/swiftsketch-pilot/manifest.json` to include them. Add `--standalone dist/ascii-gallery.html` for a single HTML file with embedded assets.
+
 Each strip shows the source, fitted vector drawing, initial AISS rendering, best deformed drawing and final ASCII. Open the text links for the exact fixed-width grids. The full set below includes every selected Quick, Draw! sketch.
 
 ## Controlled drawings
