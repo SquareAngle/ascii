@@ -9,6 +9,8 @@ dependencies = [
     "beautifulsoup4",
     "lxml",
     "tqdm",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.17.1",
 ]
 
 [tool.setuptools]

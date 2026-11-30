@@ -1,0 +1,366 @@
+<title>Artscii Quality Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky filter rail on the left (stacks on top on phones), card grid of pieces on the right. */
+:root {
+  --bg: #f5f6f3; --surface: #ffffff; --sunken: #eceee9; --fg: #1c211e; --muted: #5f6a64;
+  --line: #d9ded9; --accent: #1f7a5a; --accent-soft: #dcefe6; --bad: #b0412e; --bad-soft: #f6e1dc;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111513; --surface: #191e1b; --sunken: #0d100e; --fg: #e3e8e5; --muted: #95a199;
+  --line: #2a322e; --accent: #5cc79c; --accent-soft: #1b3127; --bad: #ee8a73; --bad-soft: #3a211b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111513; --surface: #191e1b; --sunken: #0d100e; --fg: #e3e8e5; --muted: #95a199;
+  --line: #2a322e; --accent: #5cc79c; --accent-soft: #1b3127; --bad: #ee8a73; --bad-soft: #3a211b; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1500px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 20px; }
+header { display: grid; gap: 6px; }
+h1 { font: 600 24px/1.2 var(--mono); margin: 0; }
+h2 { font: 600 16px/1.3 var(--sans); margin: 0; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+aside { display: grid; gap: 14px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px);
+  max-height: calc(100vh - 16px); overflow: auto; padding-right: 4px; }
+@media (max-width: 860px) { aside { position: static; max-height: none; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+label.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+select, input[type=number], button { font: 13px var(--sans); color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+select { max-width: 190px; }
+input[type=number] { width: 92px; font-family: var(--mono); }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+details.group > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.metric { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); }
+.metric .top { display: flex; gap: 6px; align-items: baseline; }
+.metric .name { font: 500 12.5px var(--mono); }
+.metric .auc { margin-left: auto; font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
+.metric .desc { font-size: 12px; color: var(--muted); }
+.metric canvas { width: 100%; height: 46px; display: block; }
+.metric .rng { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.summary { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: baseline; }
+.summary b { font: 600 18px var(--mono); font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+.card.good { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card.bad { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 8px 10px 0; font-size: 11.5px; color: var(--muted); }
+.chip { font: 500 11px var(--mono); padding: 1px 6px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+.chip.rej { background: var(--bad-soft); color: var(--bad); }
+.chip.cg { background: var(--accent-soft); color: var(--accent); }
+.card pre { margin: 8px 10px; font: 11px/1.18 var(--mono); max-height: 300px; overflow: auto; white-space: pre; }
+.card .foot { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
+.card .val { font: 12px var(--mono); margin-right: auto; }
+.lab[aria-pressed=true].g { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.lab[aria-pressed=true].b { background: var(--bad); color: var(--bg); border-color: var(--bad); }
+.card table { margin: 0 10px 10px; font: 11px var(--mono); border-collapse: collapse; }
+.card td { padding: 1px 6px 1px 0; }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.analysis { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.analysis table { border-collapse: collapse; font: 12px var(--mono); width: 100%; }
+.analysis td, .analysis th { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
+.analysis th { font: 500 11px var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.note { font-size: 12.5px; color: var(--muted); }
+#copybox { width: 100%; height: 80px; font: 11px var(--mono); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="muted mono" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase">CS180 · artscii data quality</div>
+    <h1>Quality Lab</h1>
+    <p class="muted" style="margin:0;max-width:75ch">Turn on a metric to filter by its range, see which pieces fall inside it, and label pieces good or bad. Labels are saved for everyone who opens this page and are what the analysis uses to decide which metrics matter.</p>
+  </header>
+
+  <details class="panel" id="analysis-panel">
+    <summary><h2 style="display:inline">Analysis so far</h2> <span class="muted" id="an-sub"></span></summary>
+    <div class="analysis" id="analysis"></div>
+  </details>
+
+  <div class="layout">
+    <aside>
+      <div class="panel">
+        <div class="tabs" role="group" aria-label="Mode">
+          <button id="mode-browse" aria-pressed="true">Browse ranges</button>
+          <button id="mode-label" aria-pressed="false">Label random batch</button>
+        </div>
+        <label class="row">Status <select id="f-status"></select></label>
+        <label class="row">Source <select id="f-source"></select></label>
+        <label class="row">Claude's label <select id="f-claude">
+          <option value="any">any</option><option value="1">good</option><option value="0">bad</option><option value="-1">unlabelled</option></select></label>
+        <label class="row">Only pieces that fit 64×32 <input type="checkbox" id="f-fits"></label>
+        <label class="row">Sort by <select id="sort"></select></label>
+        <label class="row">Order <select id="dir"><option value="asc">low → high</option><option value="desc">high → low</option><option value="rand">random</option></select></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="copy">Copy active ranges</button>
+          <button id="clear">Clear ranges</button>
+        </div>
+        <textarea id="copybox" hidden readonly></textarea>
+      </div>
+      <div class="panel" id="metrics"></div>
+    </aside>
+
+    <main style="display:grid;gap:12px;min-width:0">
+      <div class="panel summary" id="summary"></div>
+      <div class="grid" id="grid"></div>
+      <div class="pager" id="pager"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+const D = /*DATA*/null;
+const N = D.key.length;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = v => v == null ? "–" : (Number.isInteger(v) ? String(v) : (+v).toPrecision(3));
+const AUC = {}; (D.analysis.auc?.labels || []).forEach(r => AUC[r.metric] = r);
+const state = { ranges: {}, page: 0, mode: "browse", batch: [], order: [] };
+const human = new Map();        // key -> 1 | 0, live from the db
+let db = null, dbNote = "Connecting to the label store…";
+const PER = 60;
+
+// ---------- controls ----------
+function fill(sel, opts) { sel.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(""); }
+fill($("f-status"), [["kept", "kept"], ["any", "any"], ["rej", "rejected (any reason)"], ...D.statuses.filter(s => s !== "kept").map((s) => [s, "rejected: " + s])]);
+fill($("f-source"), [["any", "any"], ...D.sources.map(s => [s, s])]);
+fill($("sort"), D.names.map(n => [n, n]));
+$("sort").value = "largest_comp_frac";
+
+const sorted = {};  // metric -> sorted non-null values, for histogram domains
+D.names.forEach(n => { sorted[n] = D.m[n].filter(v => v != null).sort((a, b) => a - b); });
+const q = (n, p) => { const a = sorted[n]; return a.length ? a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))] : 0; };
+
+function buildMetrics() {
+  const box = $("metrics");
+  box.innerHTML = `<h2>Metrics</h2><p class="note" style="margin:0">Tick a metric to filter by it. The number on the right is how well it separates Claude's good/bad labels (AUC; 0.5 = no signal).</p>`;
+  D.groups.forEach((g, gi) => {
+    const det = document.createElement("details");
+    det.className = "group"; det.open = gi === 0 || gi === 2;
+    det.innerHTML = `<summary>${esc(g.name)}</summary>`;
+    g.metrics.forEach(n => {
+      const a = AUC[n];
+      const div = document.createElement("div");
+      div.className = "metric"; div.dataset.m = n;
+      div.innerHTML = `<div class="top"><input type="checkbox" id="en-${n}" aria-label="filter by ${esc(n)}">
+          <label class="name" for="en-${n}">${esc(n)}</label>
+          <span class="auc">${a ? `AUC ${a.auc.toFixed(2)} · good ${a.good_when}` : ""}</span></div>
+        <div class="desc">${esc(D.describe[n] || "")}</div>
+        <div class="body" hidden><canvas width="300" height="46"></canvas>
+          <div class="rng"><input type="number" step="any" id="lo-${n}" aria-label="${esc(n)} minimum"> to
+          <input type="number" step="any" id="hi-${n}" aria-label="${esc(n)} maximum">
+          <span class="muted" id="cnt-${n}"></span></div></div>`;
+      det.appendChild(div);
+      const en = div.querySelector("input[type=checkbox]");
+      en.addEventListener("change", () => {
+        div.querySelector(".body").hidden = !en.checked;
+        if (en.checked) {
+          const lo = q(n, 0), hi = q(n, 1);
+          state.ranges[n] = [lo, hi]; $("lo-" + n).value = lo; $("hi-" + n).value = hi;
+        } else delete state.ranges[n];
+        refresh(true);
+      });
+      ["lo", "hi"].forEach((s, j) => $(s + "-" + n).addEventListener("change", e => {
+        const v = parseFloat(e.target.value); if (Number.isNaN(v) || !state.ranges[n]) return;
+        state.ranges[n][j] = v; refresh(true);
+      }));
+    });
+    box.appendChild(det);
+  });
+}
+
+// ---------- filtering ----------
+function baseOk(i) {
+  const st = $("f-status").value, so = $("f-source").value, cl = $("f-claude").value;
+  const s = D.statuses[D.status[i]];
+  if (st === "kept" && s !== "kept") return false;
+  if (st === "rej" && s === "kept") return false;
+  if (st !== "kept" && st !== "rej" && st !== "any" && s !== st) return false;
+  if (so !== "any" && D.sources[D.source[i]] !== so) return false;
+  if (cl !== "any" && D.claude[i] !== +cl) return false;
+  if ($("f-fits").checked && !D.fits[i]) return false;
+  return true;
+}
+function inRanges(i, skip) {
+  for (const [n, [lo, hi]] of Object.entries(state.ranges)) {
+    if (n === skip) continue;
+    const v = D.m[n][i];
+    if (v == null || v < lo || v > hi) return false;
+  }
+  return true;
+}
+
+function drawHist(n, base) {
+  const cv = document.querySelector(`.metric[data-m="${n}"] canvas`); if (!cv) return;
+  const css = getComputedStyle(document.documentElement);
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 300, H = 46;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, H);
+  const lo = q(n, 0.01), hi = q(n, 0.99), B = 40, span = (hi - lo) || 1;
+  const all = new Array(B).fill(0), hit = new Array(B).fill(0);
+  const [rlo, rhi] = state.ranges[n];
+  base.forEach(i => {
+    const v = D.m[n][i]; if (v == null) return;
+    const b = Math.max(0, Math.min(B - 1, Math.floor((v - lo) / span * B)));
+    all[b]++; if (v >= rlo && v <= rhi && inRanges(i, n)) hit[b]++;
+  });
+  const mx = Math.max(1, ...all), bw = W / B;
+  for (let b = 0; b < B; b++) {
+    const h1 = all[b] / mx * (H - 4), h2 = hit[b] / mx * (H - 4);
+    ctx.fillStyle = css.getPropertyValue("--line"); ctx.fillRect(b * bw + 0.5, H - h1, bw - 1, h1);
+    ctx.fillStyle = css.getPropertyValue("--accent"); ctx.fillRect(b * bw + 0.5, H - h2, bw - 1, h2);
+  }
+}
+
+function matches() {
+  const base = [], out = [];
+  for (let i = 0; i < N; i++) if (baseOk(i)) { base.push(i); if (inRanges(i)) out.push(i); }
+  return { base, out };
+}
+
+function refresh(resetPage) {
+  if (resetPage) state.page = 0;
+  const { base, out } = matches();
+  Object.keys(state.ranges).forEach(n => {
+    drawHist(n, base);
+    const c = $("cnt-" + n); if (c) c.textContent = "";
+  });
+  const keptSample = D.status.filter(s => D.statuses[s] === "kept").length;
+  const keptHits = out.filter(i => D.statuses[D.status[i]] === "kept").length;
+  const est = Math.round(keptHits / Math.max(1, keptSample) * D.total_kept);
+  const goodN = [...human.values()].filter(v => v === 1).length;
+  $("summary").innerHTML = `
+    <span><b>${out.length.toLocaleString()}</b> <span class="muted">of ${base.length.toLocaleString()} filtered pieces match</span></span>
+    <span><b>≈${est.toLocaleString()}</b> <span class="muted">of ${D.total_kept.toLocaleString()} kept pieces in the full dataset</span></span>
+    <span><b>${human.size}</b> <span class="muted">labelled by you (${goodN} good)</span></span>
+    <span class="note">${esc(dbNote)}</span>`;
+  if (state.mode === "label") return renderBatch();
+  const m = $("sort").value, dir = $("dir").value;
+  let list = out.slice();
+  if (dir === "rand") { if (state.order.length !== N) state.order = shuffle([...Array(N).keys()]); const rank = new Map(state.order.map((v, j) => [v, j])); list.sort((a, b) => rank.get(a) - rank.get(b)); }
+  else list.sort((a, b) => { const x = D.m[m][a], y = D.m[m][b]; if (x == null) return 1; if (y == null) return -1; return dir === "asc" ? x - y : y - x; });
+  const pages = Math.max(1, Math.ceil(list.length / PER));
+  state.page = Math.min(state.page, pages - 1);
+  renderCards(list.slice(state.page * PER, state.page * PER + PER), m);
+  $("pager").innerHTML = `<button id="prev" ${state.page ? "" : "disabled"}>← Prev</button>
+    <span class="mono">page ${state.page + 1} / ${pages}</span>
+    <button id="next" ${state.page < pages - 1 ? "" : "disabled"}>Next →</button>`;
+  $("prev").onclick = () => { state.page--; refresh(); scrollTo(0, 0); };
+  $("next").onclick = () => { state.page++; refresh(); scrollTo(0, 0); };
+}
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function renderBatch() {
+  if (!state.batch.length) newBatch();
+  renderCards(state.batch, $("sort").value);
+  $("pager").innerHTML = `<button class="primary" id="nb">Next random batch</button>`;
+  $("nb").onclick = () => { newBatch(); refresh(); scrollTo(0, 0); };
+}
+function newBatch() {
+  const { out } = matches();
+  state.batch = shuffle(out.filter(i => !human.has(D.key[i]))).slice(0, 24);
+}
+
+function renderCards(idx, m) {
+  const g = $("grid");
+  g.innerHTML = idx.length ? "" : `<p class="muted">No pieces match. Widen a range or change the filters.</p>`;
+  idx.forEach(i => {
+    const k = D.key[i], s = D.statuses[D.status[i]], h = human.get(k);
+    const c = document.createElement("article");
+    c.className = "card" + (h === 1 ? " good" : h === 0 ? " bad" : "");
+    const cl = D.claude[i];
+    c.innerHTML = `<div class="meta"><span class="chip ${s === "kept" ? "" : "rej"}">${esc(s)}</span>
+        <span class="chip">${esc(D.sources[D.source[i]])}</span>
+        ${cl >= 0 ? `<span class="chip ${cl ? "cg" : "rej"}">Claude: ${cl ? "good" : "bad"}</span>` : ""}
+        <span title="${esc(D.category[i])}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">${esc(D.category[i])}</span></div>
+      <pre></pre>
+      <div class="foot"><span class="val">${esc(m)} = ${fmt(D.m[m][i])}</span>
+        <button class="more" aria-expanded="false">All metrics</button>
+        <button class="lab g" aria-pressed="${h === 1}">Good</button>
+        <button class="lab b" aria-pressed="${h === 0}">Bad</button></div>`;
+    c.querySelector("pre").textContent = D.art[i];
+    c.querySelector(".more").onclick = e => {
+      const t = c.querySelector("table");
+      if (t) { t.remove(); e.target.setAttribute("aria-expanded", "false"); return; }
+      const tb = document.createElement("table");
+      tb.innerHTML = D.names.map(n => `<tr><td>${esc(n)}</td><td>${fmt(D.m[n][i])}</td></tr>`).join("");
+      c.appendChild(tb); e.target.setAttribute("aria-expanded", "true");
+    };
+    c.querySelectorAll(".lab").forEach(b => {
+      b.disabled = !db;
+      b.onclick = () => setLabel(k, b.classList.contains("g") ? 1 : 0, c);
+    });
+    g.appendChild(c);
+  });
+}
+
+// ---------- labels (shared db) ----------
+async function setLabel(k, v, card) {
+  const prev = human.get(k);
+  const ref = db.collection("labels").doc(k);
+  try {
+    if (prev === v) { human.delete(k); await ref.delete(); }
+    else { human.set(k, v); await ref.set({ good: v, at: Date.now() }); }
+  } catch (e) {
+    if (prev === undefined) human.delete(k); else human.set(k, prev);
+    dbNote = "That label wasn't saved (" + (e.code || "error") + "). Try again.";
+  }
+  const h = human.get(k);
+  card.className = "card" + (h === 1 ? " good" : h === 0 ? " bad" : "");
+  card.querySelector(".lab.g").setAttribute("aria-pressed", h === 1);
+  card.querySelector(".lab.b").setAttribute("aria-pressed", h === 0);
+  refreshSummaryOnly();
+}
+function refreshSummaryOnly() { const p = state.page, mode = state.mode; if (mode === "label") { const b = state.batch; refresh(); state.batch = b; } else { refresh(); state.page = p; } }
+
+(async () => {
+  const timer = setTimeout(() => { dbNote = "The label store isn't answering yet; labels may not save."; refresh(); }, 10000);
+  try { db = await window.claude?.use?.("db"); } catch (e) { db = null; }
+  if (!db) { clearTimeout(timer); dbNote = "Labels can't be saved in this view (sign in to claude.ai to label)."; refresh(); return; }
+  db.collection("labels").onSnapshot(snap => {
+    clearTimeout(timer);
+    human.clear();
+    snap.docs.forEach(d => { const g = d.data()?.good; if (g === 0 || g === 1) human.set(d.id, g); });
+    dbNote = "Labels save automatically.";
+    if (state.mode === "label") { const b = state.batch; refresh(); state.batch = b; } else { const p = state.page; refresh(); state.page = p; }
+    document.querySelectorAll(".lab").forEach(b => b.disabled = false);
+  }, e => { clearTimeout(timer); dbNote = "The label store stopped responding (" + (e.code || "error") + ")."; refresh(); });
+})();
+
+// ---------- analysis ----------
+function buildAnalysis() {
+  const A = D.analysis; if (!A.auc) { $("analysis-panel").hidden = true; return; }
+  const n = A.labels_n || {};
+  $("an-sub").textContent = n.n ? `· ${n.n} pieces labelled by Claude, ${n.good} good` : "";
+  const tbl = (rows, cols) => `<table><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${rows.map(r => `<tr>${cols.map(c => `<td>${esc(c[1](r))}</td>`).join("")}</tr>`).join("")}</table>`;
+  const parts = [];
+  if (A.auc.labels) parts.push(`<div><h2>Best single metrics (vs labels)</h2>${tbl(A.auc.labels.slice(0, 12), [["metric", r => r.metric], ["AUC", r => r.auc.toFixed(3)], ["good when", r => r.good_when]])}</div>`);
+  if (A.forward) parts.push(`<div><h2>How many metrics are needed</h2><p class="note">Cross-validated AUC of a logistic regression using the best k metrics, added greedily.</p>${tbl(A.forward, [["k", r => r.k], ["adds", r => r.added], ["AUC", r => r.cv_auc]])}</div>`);
+  parts.push(`<div><h2>What the current filters do</h2><p class="note">AUC for kept vs rejected by clean.py.</p>${tbl(A.auc.kept_vs_rej.slice(0, 8), [["metric", r => r.metric], ["AUC", r => r.auc.toFixed(3)], ["kept when", r => r.good_when]])}
+    <h2 style="margin-top:12px">Redundant pairs</h2><p class="note">|Spearman ρ| ≥ 0.85 on kept pieces: keep one of each.</p><ul class="mono" style="font-size:12px;padding-left:18px">${A.redundant_clusters.map(c => `<li>${esc(c.join(" ≈ "))}</li>`).join("")}</ul></div>`);
+  $("analysis").innerHTML = parts.join("");
+}
+
+// ---------- wiring ----------
+["f-status", "f-source", "f-claude", "f-fits", "sort", "dir"].forEach(id => $(id).addEventListener("change", () => { state.batch = []; refresh(true); }));
+$("mode-browse").onclick = () => { state.mode = "browse"; $("mode-browse").setAttribute("aria-pressed", "true"); $("mode-label").setAttribute("aria-pressed", "false"); refresh(true); };
+$("mode-label").onclick = () => { state.mode = "label"; state.batch = []; $("mode-label").setAttribute("aria-pressed", "true"); $("mode-browse").setAttribute("aria-pressed", "false"); refresh(true); };
+$("clear").onclick = () => { document.querySelectorAll(".metric input[type=checkbox]").forEach(c => { c.checked = false; c.closest(".metric").querySelector(".body").hidden = true; }); state.ranges = {}; refresh(true); };
+$("copy").onclick = async () => {
+  const txt = JSON.stringify(state.ranges, null, 1);
+  const box = $("copybox"); box.value = txt;
+  try { await navigator.clipboard.writeText(txt); box.hidden = true; $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy active ranges", 1500); }
+  catch (e) { box.hidden = false; box.focus(); box.select(); }
+};
+buildMetrics(); buildAnalysis(); refresh(true);
+</script>

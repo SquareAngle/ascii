@@ -118,7 +118,7 @@ def description(rec: dict) -> str:
     return rec["category"]
 
 
-def main(val_frac=0.03):
+def main(val_frac=0.03, dump_rejected=False):
     out_dir = DATA_ROOT / "processed"
     out_dir.mkdir(parents=True, exist_ok=True)
     seen, kept, rejected = set(), [], {}
@@ -151,7 +151,9 @@ def main(val_frac=0.03):
                     reason = "duplicate"
                 stats[f"{source}/{reason or 'kept'}"] += 1
                 if reason:
-                    rejected.setdefault(reason, []).append("\n".join(lines))
+                    rejected.setdefault(reason, []).append(dict(
+                        art="\n".join(lines), h=f["h"], w=f["w"], source=source,
+                        category=rec["category"], title=rec["title"], reason=reason))
                     continue
                 seen.add(key)
                 kept.append(dict(art="\n".join(lines), h=f["h"], w=f["w"], source=source,
@@ -169,6 +171,11 @@ def main(val_frac=0.03):
     summary = dict(total_kept=len(kept), by_reason=dict(sorted(stats.items())),
                    survival_WxH=survival)
     (out_dir / "stats.json").write_text(json.dumps(summary, indent=2))
+    if dump_rejected:  # every rejected piece except duplicates, for quality analysis
+        with open(out_dir / "rejected.jsonl", "w") as fh:
+            for reason, recs in sorted(rejected.items()):
+                if reason != "duplicate":
+                    fh.writelines(json.dumps(r) + "\n" for r in recs)
     write_report(out_dir / "report.html", kept, rejected)
     print(json.dumps(summary, indent=2))
 
@@ -176,7 +183,8 @@ def main(val_frac=0.03):
 def write_report(path: Path, kept: list, rejected: dict, n=40):
     """Static HTML page of random kept/rejected samples, for tuning thresholds by eye."""
     rng = random.Random(0)
-    sections = [("kept", [r["art"] for r in kept])] + sorted(rejected.items())
+    sections = [("kept", [r["art"] for r in kept])] + sorted(
+        (reason, [r["art"] for r in recs]) for reason, recs in rejected.items())
     parts = ["<html><body style='font-family:sans-serif'><h1>clean.py report</h1>"]
     for name, arts in sections:
         parts.append(f"<h2>{name} ({len(arts)})</h2><div style='display:flex;flex-wrap:wrap'>")
@@ -190,4 +198,7 @@ def write_report(path: Path, kept: list, rejected: dict, n=40):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--val_frac", type=float, default=0.03)
-    main(ap.parse_args().val_frac)
+    ap.add_argument("--dump_rejected", action="store_true",
+                    help="also write processed/rejected.jsonl (non-duplicate rejects)")
+    args = ap.parse_args()
+    main(args.val_frac, args.dump_rejected)
