@@ -20,8 +20,12 @@ from pathlib import Path
 from artscii.scrape.common import DATA_ROOT
 
 # Higher priority sources first: on duplicates we keep the better-labelled copy.
-SOURCES = ["asciiart_eu", "ascii_art_de", "ascii_co_uk", "asciiart_eu_usenet"]
-SPLIT_SOURCES = {"ascii_art_de", "ascii_co_uk", "asciiart_eu_usenet"}
+# Sources added later (chris_com, emporium) go last, so the original dataset's pieces are
+# unchanged: a new piece is kept only if it isn't a duplicate of an existing one.
+SOURCES = ["asciiart_eu", "ascii_art_de", "ascii_co_uk", "asciiart_eu_usenet",
+           "chris_com", "emporium"]
+SPLIT_SOURCES = {"ascii_art_de", "ascii_co_uk", "asciiart_eu_usenet", "chris_com", "emporium"}
+CHATTY_SOURCES = {"asciiart_eu_usenet", "chris_com", "emporium"}  # text files of Usenet posts
 HEAVY = set("@#%&$8MWBNQ0")  # typical "dark" end of brightness ramps
 LINE = set("/\\|_()<>[]{}`'-^~")  # strokes: what outline (sketch) drawings are made of
 HTML_TAG_LINE = re.compile(r"^\s*</?[A-Za-z][^>]*>\s*$", re.M)
@@ -118,8 +122,8 @@ def description(rec: dict) -> str:
     return rec["category"]
 
 
-def main(val_frac=0.03, dump_rejected=False):
-    out_dir = DATA_ROOT / "processed"
+def main(val_frac=0.03, dump_rejected=False, out="processed"):
+    out_dir = DATA_ROOT / out
     out_dir.mkdir(parents=True, exist_ok=True)
     seen, kept, rejected = set(), [], {}
     stats = Counter()
@@ -138,7 +142,7 @@ def main(val_frac=0.03, dump_rejected=False):
             if text is None:
                 stats[f"{source}/non_ascii"] += 1
                 continue
-            if source == "asciiart_eu_usenet":
+            if source in CHATTY_SOURCES:
                 text = strip_chatter(text)
             for piece in (split_pieces(text) if source in SPLIT_SOURCES else [text]):
                 lines = trim(piece)
@@ -200,5 +204,6 @@ if __name__ == "__main__":
     ap.add_argument("--val_frac", type=float, default=0.03)
     ap.add_argument("--dump_rejected", action="store_true",
                     help="also write processed/rejected.jsonl (non-duplicate rejects)")
+    ap.add_argument("--out", default="processed", help="output folder under ~/artscii_data")
     args = ap.parse_args()
-    main(args.val_frac, args.dump_rejected)
+    main(args.val_frac, args.dump_rejected, args.out)
