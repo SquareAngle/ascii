@@ -21,7 +21,7 @@ from artscii.scrape.common import DATA_ROOT
 
 Q = DATA_ROOT / "quality"
 LABELS = ["claude_image_labels.jsonl", "claude_image_labels2.jsonl", "claude_image_labels3.jsonl",
-          "claude_image_labels4.jsonl",
+          "claude_image_labels4.jsonl", "claude_image_labels5.jsonl",
           "sahir_labels.jsonl"]
 FEATURES = ["left_align_frac", "largest_comp_frac", "bigram_entropy", "blank_frac",
             "row_len_std", "row_period", "n_words"]  # content-only forward selection, k=7

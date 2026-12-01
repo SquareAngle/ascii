@@ -7,7 +7,7 @@
       AUC, forward selection (all and content-only), L1, tree
 - [x] `artscii/data/quality_viewer.py`: Quality Lab page (ranges + shared good/bad labels)
       https://claude.ai/artifact/TG4LqTbr9BajWtT9Ti4vU3
-- [x] Image-based labels (rendered contact sheets, `render_sheets.py`): 1,800 pieces
+- [x] Image-based labels (rendered contact sheets, `render_sheets.py`): 2,040 pieces
 - [x] `artscii/data/quality_score.py`: P(good) for every kept piece, nothing dropped
 - [x] New sources: chris.com + Joan Stark (Wayback), THE.ASCII.ART.EMPORIUM site mirrors (HF)
 - [ ] Sahir: decide the P(good) threshold / which ranges to keep, then filter training data
@@ -40,3 +40,10 @@ python -m artscii.data.render_sheets SAMPLE.jsonl OUT_DIR   # PNG sheets for lab
   row_len_std, row_period, n_words`), no size/aspect metrics.
 - **Rubric** (labels/RUBRIC.md): captioned drawings OK, tiny (<~5 rows) bad, text/banners,
   collages, image-conversion fills bad.
+
+## Result (processed_v2)
+
+104,481 kept pieces (78,781 before; +3,949 chris_com, +21,751 emporium). 21,892 pass
+P(good) >= 0.5: asciiart_eu 50%, chris_com 44%, ascii_art_de 37%, ascii_co_uk 22%,
+emporium 19%, Usenet 17%. On held-out random labels the model scores AUC 0.86-0.88; at 0.5
+about 66-74% of passing pieces are good and it keeps about two thirds of the good ones.
