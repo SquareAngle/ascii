@@ -21,7 +21,7 @@ import json
 import numpy as np
 from scipy.stats import spearmanr
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import normalized_mutual_info_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -31,6 +31,7 @@ from artscii.scrape.common import DATA_ROOT
 
 Q = DATA_ROOT / "quality"
 SKIP = {"key", "fits_64x32"}
+SIZE = {"h", "w", "ink", "aspect"}  # shape of the box, not its content
 CURATED = {"asciiart_eu", "ascii_art_de"}
 
 
@@ -92,6 +93,33 @@ def redundancy(X, names, thresh=0.85):
     return rho, clusters
 
 
+def nmi_pairs(X, names, thresh=0.5, bins=10):
+    """Normalised mutual information between every pair of metrics (quantile-binned), which
+    also catches non-monotonic dependence that Spearman misses. Returns pairs above thresh."""
+    Xi = impute(X)
+    B = [np.searchsorted(np.unique(np.quantile(c, np.linspace(0, 1, bins + 1)[1:-1])), c)
+         for c in Xi.T]
+    out = []
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            v = normalized_mutual_info_score(B[i], B[j])
+            if v >= thresh:
+                out.append((names[i], names[j], round(float(v), 2)))
+    return sorted(out, key=lambda r: -r[2])
+
+
+def representatives(rho, names, auc, thresh=0.7):
+    """Greedy non-redundant set: best metrics first (by label AUC), skipping any metric
+    with |Spearman| >= thresh to one already kept."""
+    rank = {r["metric"]: r["auc"] for r in auc}
+    keep = []
+    for n in sorted(rank, key=lambda n: -rank[n]):
+        i = names.index(n)
+        if all(abs(rho[i, names.index(k)]) < thresh for k in keep):
+            keep.append(n)
+    return keep
+
+
 def cv_auc(X, y, cols, seed=0):
     model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
     cv = StratifiedKFold(5, shuffle=True, random_state=seed)
@@ -133,6 +161,7 @@ def main(label_files):
 
     rho, clusters = redundancy(X[kept], names)
     report["redundant_clusters"] = clusters
+    report["nmi_pairs"] = nmi_pairs(X[kept], names)
     report["spearman"] = dict(names=names, rho=np.round(rho, 2).tolist())
 
     targets = {"kept_vs_rej": (np.ones(len(keys), bool), kept.astype(int))}
@@ -148,6 +177,11 @@ def main(label_files):
         Xl, yl = impute(X[m]), y[m]
         report["labels_n"] = dict(n=int(m.sum()), good=int(yl.sum()))
         report["forward"] = forward_select(Xl, yl, names)
+        reps = representatives(rho, names, report["auc"]["labels"])
+        report["representatives"] = reps
+        content = [n for n in reps if n not in SIZE]
+        cols = [names.index(n) for n in content]
+        report["forward_content"] = forward_select(Xl[:, cols], yl, content)
         report["l1"] = l1_count(Xl, yl, names)
         tree = DecisionTreeClassifier(max_depth=3, min_samples_leaf=10, random_state=0)
         cv = StratifiedKFold(5, shuffle=True, random_state=0)
@@ -167,7 +201,14 @@ def print_report(r):
         print(f"== top metrics by AUC: {t}")
         for row in rows[:15]:
             print(f"   {row['metric']:22s} {row['auc']:.3f}  good when {row['good_when']}")
+    print("== pairs with normalised mutual information >= 0.5")
+    for a, b, v in r["nmi_pairs"]:
+        print(f"   {a:22s} {b:22s} {v}")
     if "forward" in r:
+        print(f"== non-redundant metrics (|rho| < 0.7), best first: {', '.join(r['representatives'])}")
+        print("== forward selection, content metrics only (non-redundant, no h/w/ink/aspect)")
+        for row in r["forward_content"]:
+            print(f"   k={row['k']:2d} +{row['added']:22s} cv AUC {row['cv_auc']}")
         print(f"== labels: {r['labels_n']}")
         for row in r["forward"]:
             print(f"   k={row['k']:2d} +{row['added']:22s} cv AUC {row['cv_auc']}")

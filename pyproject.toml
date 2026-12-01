@@ -11,6 +11,7 @@ dependencies = [
     "tqdm",
     "scikit-learn>=1.9.1",
     "scipy>=1.17.1",
+    "pillow>=13.0.0",
 ]
 
 [tool.setuptools]

@@ -205,6 +205,123 @@ def stroke_metrics(g):
                 bigram_entropy=entropy(Counter(pairs).values()))
 
 
+WORDISH = re.compile(r"[A-Za-z][a-z]{2,}|[A-Z]{3,}")  # Word, word or WORD (not "VvV")
+PROSE = re.compile(r"[A-Za-z]{2,}(?:[ ,.'!?;:-]{1,3}[A-Za-z]{1,}){2,}")  # 3+ words in a row
+QUOTED = re.compile(r"^[>:]([ >:]|$)|^\|> ")  # email quoting at column 0: "> ", ">>", ": ", "|> "
+EMAIL_URL = re.compile(r"\S+@\S+\.[a-z]{2,}|https?://|www\.|\.(com|org|net|edu)\b", re.I)
+ORIENT = {"/": 0, "\\": 1, "|": 2, "_": 3, "-": 4}
+RUN_DIR = {"|": (1, 0), "!": (1, 0), "_": (0, 1), "-": (0, 1), "=": (0, 1), "/": (1, -1),
+           "\\": (1, 1)}
+
+
+def components(cells) -> list[int]:
+    """Sizes of 8-connected groups of ink cells, largest first."""
+    left, sizes = set(cells), []
+    while left:
+        stack, size = [left.pop()], 0
+        while stack:
+            i, j = stack.pop()
+            size += 1
+            for a, b in NEIGHBORS:
+                if (i + a, j + b) in left:
+                    left.remove((i + a, j + b))
+                    stack.append((i + a, j + b))
+        sizes.append(size)
+    return sorted(sizes, reverse=True)
+
+
+def box_dim(g):
+    """Box-counting dimension of the ink between scales 1, 2 and 4: ~1 for lines, ~2 for
+    solid fills. None for pieces too small to measure."""
+    h, w = len(g), len(g[0])
+    if min(h, w) < 8:
+        return None
+    pts = []
+    for s in (1, 2, 4):
+        n = len({(i // s, j // s) for i in range(h) for j in range(w) if g[i][j] != " "})
+        pts.append((math.log(1 / s), math.log(max(1, n))))
+    mx, my = sum(x for x, _ in pts) / 3, sum(y for _, y in pts) / 3
+    return sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x, _ in pts)
+
+
+def straight_runs(g):
+    """Lengths of straight lines drawn with one stroke character along its own direction
+    (| down, _ across, / and \\ diagonally)."""
+    h, w = len(g), len(g[0])
+    at = lambda i, j: g[i][j] if 0 <= i < h and 0 <= j < w else " "
+    runs = []
+    for i in range(h):
+        for j in range(w):
+            c = g[i][j]
+            if c in RUN_DIR:
+                di, dj = RUN_DIR[c]
+                if at(i - di, j - dj) == c:
+                    continue  # not the start of a run
+                k = 1
+                while at(i + k * di, j + k * dj) == c:
+                    k += 1
+                runs.append((c, k))
+    return runs
+
+
+def content_metrics(g):
+    h, w = len(g), len(g[0])
+    cells = [(i, j) for i in range(h) for j in range(w) if g[i][j] != " "]
+    n = max(1, len(cells))
+    inked = set(cells)
+    sizes = components(cells)
+    # how many groups it takes to cover 90% of the ink: 1 for one drawing, more for collages
+    acc, comps90 = 0, 0
+    for s in sizes:
+        if acc >= 0.9 * n:
+            break
+        acc, comps90 = acc + s, comps90 + 1
+    words = [m.group() for r in g for m in WORDISH.finditer(r)]
+    letters = "".join(c for wd in (m.group() for r in g for m in re.finditer(r"[A-Za-z]{3,}", r))
+                      for c in wd).lower()
+    prose = [sum(len(m.group().replace(" ", "")) for m in PROSE.finditer(r)) for r in g]
+    quoted = sum(bool(QUOTED.match(r)) for r in g)
+    interior = sum(all((i + a, j + b) in inked for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0)))
+                   for i, j in cells)
+    orient = Counter(ORIENT[c] for r in g for c in r if c in ORIENT)
+    runs = straight_runs(g)
+    long_ink = sum(k for c, k in runs if k >= 3 and k >= 0.5 * (h if RUN_DIR[c][1] == 0 else w))
+    dens = [sum(c != " " for c in r) / w for r in g]
+    mean = sum(dens) / h
+    var = sum((d - mean) ** 2 for d in dens) or 1e-9
+    period = max((sum((dens[i] - mean) * (dens[i + lag] - mean) for i in range(h - lag)) / var
+                  for lag in range(2, h // 2 + 1)), default=None)
+    ci = sum(i for i, _ in cells) / n
+    cj = sum(j for _, j in cells) / n
+    local = []
+    for i, j in cells[::max(1, len(cells) // 400)]:  # subsample big pieces
+        win = [g[i + a][j + b] for a in (-1, 0, 1) for b in (-1, 0, 1)
+               if 0 <= i + a < h and 0 <= j + b < w and g[i + a][j + b] != " "]
+        local.append(entropy(Counter(win).values()))
+    same_runs = sum(len(m.group()) for r in g for m in re.finditer(r"([^ ])\1{2,}", r))
+    return dict(
+        second_comp_frac=sizes[1] / n if len(sizes) > 1 else 0.0,
+        n_big_comps=sum(s >= 0.1 * n for s in sizes),
+        comps_for_90=comps90,
+        text_ink_frac=sum(map(len, words)) / n,
+        prose_ink_frac=sum(prose) / n,
+        prose_rows=sum(p > 0 for p in prose) / h,
+        vowel_frac=sum(c in "aeiou" for c in letters) / len(letters) if len(letters) >= 10 else None,
+        email_url=int(any(EMAIL_URL.search(r) for r in g)),
+        quote_prefix_frac=quoted / max(1, sum(bool(r.strip()) for r in g)),
+        interior_frac=interior / n,
+        box_dim=box_dim(g),
+        orient_entropy=entropy(orient.values()) if sum(orient.values()) >= 5 else None,
+        straight_run_mean=sum(k for _, k in runs) / len(runs) if runs else None,
+        long_line_frac=long_ink / n,
+        row_period=period,
+        centroid_dx=abs(cj - (w - 1) / 2) / w,
+        centroid_dy=abs(ci - (h - 1) / 2) / h,
+        local_entropy=sum(local) / len(local) if local else 0.0,
+        same_run_frac=same_runs / n,
+    )
+
+
 def symmetry_metrics(g):
     def agree(a, b):
         both = [(x, y) for ra, rb in zip(a, b) for x, y in zip(ra, rb) if x != " " or y != " "]
@@ -215,7 +332,8 @@ def symmetry_metrics(g):
 
 
 GROUPS = {"size": size_metrics, "chars": char_metrics, "text": text_metrics,
-          "layout": layout_metrics, "strokes": stroke_metrics, "symmetry": symmetry_metrics}
+          "layout": layout_metrics, "strokes": stroke_metrics, "symmetry": symmetry_metrics,
+          "content": content_metrics}
 
 
 def metrics(art: str) -> dict:

@@ -40,6 +40,21 @@ def test_symmetric_cat():
     assert metrics(CAT)["sym_lr"] > 0.8
 
 
+def test_prose_and_quoting_are_text():
+    m = metrics("> Hello there, this is a reply to you.\n> And a second line of words here.")
+    assert m["prose_rows"] == 1.0 and m["quote_prefix_frac"] == 1.0 and 0.3 < m["vowel_frac"] < 0.5
+
+
+def test_two_pieces_have_a_second_component():
+    m = metrics(TWO)
+    assert m["n_big_comps"] == 2 and m["second_comp_frac"] > 0.3
+
+
+def test_fill_has_interior_and_lines_do_not():
+    assert metrics(FILL)["interior_frac"] > 0.2 and metrics(BOX)["interior_frac"] == 0.0
+    assert metrics(BOX)["long_line_frac"] > 0.5
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

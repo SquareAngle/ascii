@@ -95,8 +95,11 @@ details.group > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
         </div>
         <label class="row">Status <select id="f-status"></select></label>
         <label class="row">Source <select id="f-source"></select></label>
-        <label class="row">Claude's label <select id="f-claude">
+        <label class="row">Claude's label (from images) <select id="f-claude">
           <option value="any">any</option><option value="1">good</option><option value="0">bad</option><option value="-1">unlabelled</option></select></label>
+        <label class="row">Prediction (model) <select id="f-pred">
+          <option value="any">any</option><option value="pg">predicted good</option><option value="pb">predicted bad</option>
+          <option value="fp">wrong: predicted good, Claude said bad</option><option value="fn">wrong: predicted bad, Claude said good</option></select></label>
         <label class="row">Only pieces that fit 64×32 <input type="checkbox" id="f-fits"></label>
         <label class="row">Sort by <select id="sort"></select></label>
         <label class="row">Order <select id="dir"><option value="asc">low → high</option><option value="desc">high → low</option><option value="rand">random</option></select></label>
@@ -188,6 +191,11 @@ function baseOk(i) {
   if (so !== "any" && D.sources[D.source[i]] !== so) return false;
   if (cl !== "any" && D.claude[i] !== +cl) return false;
   if ($("f-fits").checked && !D.fits[i]) return false;
+  const pf = $("f-pred").value, pg = D.m.pred_good?.[i] >= 0.5;
+  if (pf === "pg" && !pg) return false;
+  if (pf === "pb" && pg) return false;
+  if (pf === "fp" && !(pg && D.claude[i] === 0)) return false;
+  if (pf === "fn" && !(!pg && D.claude[i] === 1)) return false;
   return true;
 }
 function inRanges(i, skip) {
@@ -282,6 +290,7 @@ function renderCards(idx, m) {
     c.innerHTML = `<div class="meta"><span class="chip ${s === "kept" ? "" : "rej"}">${esc(s)}</span>
         <span class="chip">${esc(D.sources[D.source[i]])}</span>
         ${cl >= 0 ? `<span class="chip ${cl ? "cg" : "rej"}">Claude: ${cl ? "good" : "bad"}</span>` : ""}
+        ${D.m.pred_good?.[i] != null ? `<span class="chip ${D.m.pred_good[i] >= 0.5 ? "cg" : "rej"}" title="P(good) from ${esc((D.analysis.pred?.metrics || []).join(", "))}">pred ${D.m.pred_good[i].toFixed(2)}</span>` : ""}
         <span title="${esc(D.category[i])}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">${esc(D.category[i])}</span></div>
       <pre></pre>
       <div class="foot"><span class="val">${esc(m)} = ${fmt(D.m[m][i])}</span>
@@ -346,13 +355,14 @@ function buildAnalysis() {
   const parts = [];
   if (A.auc.labels) parts.push(`<div><h2>Best single metrics (vs labels)</h2>${tbl(A.auc.labels.slice(0, 12), [["metric", r => r.metric], ["AUC", r => r.auc.toFixed(3)], ["good when", r => r.good_when]])}</div>`);
   if (A.forward) parts.push(`<div><h2>How many metrics are needed</h2><p class="note">Cross-validated AUC of a logistic regression using the best k metrics, added greedily.</p>${tbl(A.forward, [["k", r => r.k], ["adds", r => r.added], ["AUC", r => r.cv_auc]])}</div>`);
+  if (A.pred?.coef_standardized && Object.keys(A.pred.coef_standardized).length) parts.push(`<div><h2>The quality model</h2><p class="note">Logistic regression on standardized metrics, fit to all labels (Claude's image labels and yours). "pred" chips show P(good); 0.5 or more counts as predicted good. Labelled pieces show out-of-fold predictions, so their mistakes are real ones.</p>${tbl(Object.entries(A.pred.coef_standardized), [["metric", r => r[0]], ["weight", r => r[1]], ["pushes toward", r => r[1] > 0 ? "good" : "bad"]])}</div>`);
   parts.push(`<div><h2>What the current filters do</h2><p class="note">AUC for kept vs rejected by clean.py.</p>${tbl(A.auc.kept_vs_rej.slice(0, 8), [["metric", r => r.metric], ["AUC", r => r.auc.toFixed(3)], ["kept when", r => r.good_when]])}
     <h2 style="margin-top:12px">Redundant pairs</h2><p class="note">|Spearman ρ| ≥ 0.85 on kept pieces: keep one of each.</p><ul class="mono" style="font-size:12px;padding-left:18px">${A.redundant_clusters.map(c => `<li>${esc(c.join(" ≈ "))}</li>`).join("")}</ul></div>`);
   $("analysis").innerHTML = parts.join("");
 }
 
 // ---------- wiring ----------
-["f-status", "f-source", "f-claude", "f-fits", "sort", "dir"].forEach(id => $(id).addEventListener("change", () => { state.batch = []; refresh(true); }));
+["f-status", "f-source", "f-claude", "f-pred", "f-fits", "sort", "dir"].forEach(id => $(id).addEventListener("change", () => { state.batch = []; refresh(true); }));
 $("mode-browse").onclick = () => { state.mode = "browse"; $("mode-browse").setAttribute("aria-pressed", "true"); $("mode-label").setAttribute("aria-pressed", "false"); refresh(true); };
 $("mode-label").onclick = () => { state.mode = "label"; state.batch = []; $("mode-label").setAttribute("aria-pressed", "true"); $("mode-browse").setAttribute("aria-pressed", "false"); refresh(true); };
 $("clear").onclick = () => { document.querySelectorAll(".metric input[type=checkbox]").forEach(c => { c.checked = false; c.closest(".metric").querySelector(".body").hidden = true; }); state.ranges = {}; refresh(true); };

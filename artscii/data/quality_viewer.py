@@ -12,7 +12,14 @@ import json
 import random
 from pathlib import Path
 
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
 from artscii.data.quality import GROUPS
+from artscii.data.quality_score import FEATURES
 from artscii.scrape.common import DATA_ROOT
 
 Q = DATA_ROOT / "quality"
@@ -51,9 +58,29 @@ DESCRIBE = {
     "sym_lr": "agreement with its mirror image", "sym_ud": "agreement with its upside-down image",
     "model_nll_box": "model loss per box cell (sweep_large; fits 64x32 only)",
     "model_nll_ink": "model loss per ink cell", "model_nll_all": "model loss per canvas cell",
+    "second_comp_frac": "share of ink in the second-largest group (a second drawing?)",
+    "n_big_comps": "groups holding 10%+ of the ink", "comps_for_90": "groups needed to cover 90% of ink",
+    "text_ink_frac": "share of ink in word-like runs (Word, word, WORD)",
+    "prose_ink_frac": "share of ink in runs of 3+ words", "prose_rows": "share of rows with 3+ words in a row",
+    "vowel_frac": "vowels / letters in 3+ letter runs (~0.4 for real text)",
+    "email_url": "1 if an email address or URL appears", "quote_prefix_frac": "rows starting '> ' (quoted email)",
+    "interior_frac": "ink cells surrounded by ink on 4 sides (solid fill)",
+    "box_dim": "box-counting dimension of the ink (1 = lines, 2 = fill)",
+    "orient_entropy": "entropy of / \\ | _ - usage (varied line directions)",
+    "straight_run_mean": "mean length of straight lines of one stroke character",
+    "long_line_frac": "ink in straight lines spanning half the box (frames, dividers)",
+    "row_period": "strongest repetition of the row-density profile (tiling)",
+    "centroid_dx": "horizontal offset of the ink's centre of mass", "centroid_dy": "vertical offset of the centre of mass",
+    "local_entropy": "mean character entropy in 3x3 neighbourhoods (texture)",
+    "same_run_frac": "ink in runs of 3+ identical characters",
+    "pred_good": "P(good) from the quality_score model (7 content metrics), fit to all labels"
+                 " (out-of-fold for labelled pieces)",
 }
+# one metric per row of the top-AUC table in the first analysis report
+PRED_METRICS = FEATURES  # the same model artscii.data.quality_score uses
 GROUP_OF = {"size": "Size", "chars": "Character mix", "text": "Text", "layout": "Layout and fill",
-            "strokes": "Strokes and connectivity", "symmetry": "Symmetry"}
+            "strokes": "Strokes and connectivity", "symmetry": "Symmetry",
+            "content": "Content (added later)"}
 
 
 def groups():
@@ -62,7 +89,24 @@ def groups():
     out = [dict(name=GROUP_OF[g], metrics=[n for n in fn(demo) if n in DESCRIBE])
            for g, fn in GROUPS.items()]
     out.append(dict(name="Model", metrics=["model_nll_box", "model_nll_ink", "model_nll_all"]))
+    out.append(dict(name="Prediction", metrics=["pred_good"]))
     return out
+
+
+def predict(mets, labels, keys):
+    """P(good) for `keys` from a 4-metric logistic regression fit on the labelled kept pieces.
+    Labelled pieces get out-of-fold predictions, so their errors are honest."""
+    feats = lambda ks: np.nan_to_num(np.array([[mets[k][n] for n in PRED_METRICS] for k in ks], float))
+    lk = [k for k in labels if k in mets]
+    Xl, yl = feats(lk), np.array([labels[k] for k in lk])
+    model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
+    oof = cross_val_predict(model, Xl, yl, cv=StratifiedKFold(5, shuffle=True, random_state=0),
+                            method="predict_proba")[:, 1]
+    model.fit(Xl, yl)
+    p = dict(zip(keys, model.predict_proba(feats(keys))[:, 1]))
+    p.update(zip(lk, oof))
+    coef = dict(zip(PRED_METRICS, np.round(model[-1].coef_[0], 2).tolist()))
+    return p, coef
 
 
 def compact(v):
@@ -77,9 +121,9 @@ def main(n_kept, n_rej, tails, seed=0):
     for r in map(json.loads, open(Q / "model_nll.jsonl")):
         mets[r["key"]].update(r)
     labels = {}
-    lab_file = Q / "labels" / "claude_labels.jsonl"
-    if lab_file.exists():
-        labels = {r["key"]: r["good"] for r in map(json.loads, open(lab_file))}
+    for f in ("claude_image_labels.jsonl", "claude_image_labels2.jsonl"):  # labelled from images
+        labels.update({r["key"]: r["good"] for r in map(json.loads, open(Q / "labels" / f))})
+    labels = {k: v for k, v in labels.items() if k in pieces}
     rng = random.Random(seed)
     kept = [k for k, p in pieces.items() if p["status"] == "kept"]
     rej = [k for k, p in pieces.items() if p["status"] != "kept"]
@@ -89,6 +133,9 @@ def main(n_kept, n_rej, tails, seed=0):
         vals = sorted((mets[k][n], k) for k in kept if mets[k].get(n) is not None)
         chosen.update(k for _, k in vals[:tails] + vals[-tails:])
     keys = sorted(chosen)
+    pred, coef = predict(mets, labels, keys) if labels else ({}, {})
+    for k in keys:
+        mets[k]["pred_good"] = pred.get(k)
     statuses = sorted({pieces[k]["status"] for k in keys})
     sources = sorted({pieces[k]["source"] for k in keys})
     data = dict(
@@ -104,6 +151,7 @@ def main(n_kept, n_rej, tails, seed=0):
         analysis=json.loads((Q / "analysis.json").read_text()) if (Q / "analysis.json").exists() else {},
     )
     data["analysis"].pop("spearman", None)
+    data["analysis"]["pred"] = dict(metrics=PRED_METRICS, coef_standardized=coef)
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     html = TEMPLATE.read_text().replace("/*DATA*/null", blob)
     out = Q / "viewer.html"
@@ -115,6 +163,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--kept", type=int, default=7000)
     ap.add_argument("--rejected", type=int, default=1500)
-    ap.add_argument("--tails", type=int, default=40)
+    ap.add_argument("--tails", type=int, default=25)
     a = ap.parse_args()
     main(a.kept, a.rejected, a.tails)
