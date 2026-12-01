@@ -10,7 +10,9 @@
 - [x] Image-based labels (rendered contact sheets, `render_sheets.py`): 2,040 pieces
 - [x] `artscii/data/quality_score.py`: P(good) for every kept piece, nothing dropped
 - [x] New sources: chris.com + Joan Stark (Wayback), THE.ASCII.ART.EMPORIUM site mirrors (HF)
-- [ ] Sahir: decide the P(good) threshold / which ranges to keep, then filter training data
+- [x] Artist signatures (`jgs`, `ejm97`, `-Row`, ...) stripped in `clean.py` before filtering
+      (`artscii/data/signatures.{py,txt}`; list curated from edge-placed tokens)
+- [x] Threshold: P(good) >= 0.5 (Sahir, 2026-12-01)
 
 ```bash
 python -m artscii.scrape.wayback_chris         # -> raw/chris_com.jsonl (Wayback, 1.5 s/page)
@@ -41,7 +43,18 @@ python -m artscii.data.render_sheets SAMPLE.jsonl OUT_DIR   # PNG sheets for lab
 - **Rubric** (labels/RUBRIC.md): captioned drawings OK, tiny (<~5 rows) bad, text/banners,
   collages, image-conversion fills bad.
 
-## Result (processed_v2)
+## Signatures (2026-12-01)
+
+`clean.py` now removes artist signatures before the filters and dedup: known initials or
+names from `signatures.txt` standing alone (optionally with "-", "by", a year), dash-signed
+names ending a row, and asciiworld footers. Rows holding only a signature are dropped and
+the piece is re-trimmed; the removed text is kept in the record's `signature` field.
+Letters that are usually part of drawings (bb, dd, db, aa, JL, LS) are not on the list.
+processed_v2 rebuilt: 27,707 kept pieces had a signature removed; kept 104,481 -> 103,094
+(signed and unsigned copies of the same drawing now dedup); 21,801 pass at 0.5.
+Pre-signature stats/scores: `~/artscii_data/processed_v2_presig/`.
+
+## Result (processed_v2, before signature stripping)
 
 104,481 kept pieces (78,781 before; +3,949 chris_com, +21,751 emporium). 21,892 pass
 P(good) >= 0.5: asciiart_eu 50%, chris_com 44%, ascii_art_de 37%, ascii_co_uk 22%,

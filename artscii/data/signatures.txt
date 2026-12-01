@@ -1,0 +1,107 @@
+# Artist signatures stripped from pieces by artscii/data/signatures.py (one per line).
+# Mined from isolated tokens that sit at the edge of drawings in many pieces, then checked
+# by eye in context. A signature is removed only when it stands alone (whitespace or the
+# row edge on both sides), optionally with a leading "-", "~", "by" or "art by" and a
+# trailing year ("ejm97", "Krogg98"). Case-sensitive. Excluded on purpose because they are
+# usually part of the drawing: bb dd db aa JL LS oo OO VV.
+
+# initials / handles
+jgs
+jg
+ejm
+hjw
+VK
+JRO
+jro
+b'ger
+LGB
+snd
+SSt
+cjr
+mic
+fsc
+MJP
+MJR
+ldb
+AsH
+jrei
+jjs
+mh
+hh
+hjm
+Gr
+sk
+BP
+ua
+dp
+pb
+lc
+CJ
+mn
+fL
+mga
+itz
+gpyy
+ctr
+dew
+mrf
+stm
+cgmm
+kOs
+miK
+drx
+sjw
+gnv
+sps
+jv
+bpg
+Skm
+prs
+pjb
+PhS
+lbm
+akg
+mbfh
+chs
+dlK
+jrjc
+Jrf
+jrd
+tbk
+wkm
+jav
+mfj
+abg
+bni
+atc
+smd
+ltb
+kth
+cfbd
+jurcy
+nabis
+myflix
+lgbeard
+llizard
+Shimrod
+shimrod
+Krogg
+Phydeaux
+Geech
+joan
+unknown
+
+# full names
+Joan Stark
+joan stark
+Joan G. Stark
+Tua Xiong
+Normand Veilleux
+Normand  Veilleux
+Martin Atkins
+Herman Hiddema
+Veronica Karlsson
+Shanaka Dias
+Hayley Jane Wakenshaw
+Daniel C. Au
+Rowan Crawford

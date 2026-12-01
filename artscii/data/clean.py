@@ -1,6 +1,7 @@
 """Turn raw scraped records into a filtered, deduplicated dataset of sketch-style art.
 
-Pipeline per raw record: normalize -> split into pieces -> trim -> filter -> dedup.
+Pipeline per raw record: normalize -> split into pieces -> trim -> strip signatures -> filter
+-> dedup. Artist signatures (`jgs`, `ejm97`, `-Row`) are removed, keeping the drawing.
 Filters target the three things we don't want:
   * image conversions (dense brightness-ramp fills, e.g. `@#%8MWB` or letter soup),
   * text (prose, banners, signatures-only snippets),
@@ -17,6 +18,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from artscii.data.signatures import strip_signatures
 from artscii.scrape.common import DATA_ROOT
 
 # Higher priority sources first: on duplicates we keep the better-labelled copy.
@@ -145,9 +147,10 @@ def main(val_frac=0.03, dump_rejected=False, out="processed"):
             if source in CHATTY_SOURCES:
                 text = strip_chatter(text)
             for piece in (split_pieces(text) if source in SPLIT_SOURCES else [text]):
-                lines = trim(piece)
+                lines, sigs = strip_signatures(trim(piece), trim)
                 if not lines:
                     continue
+                stats["signatures_stripped"] += bool(sigs)
                 f = features(lines)
                 reason = reject_reason(f)
                 key = dedup_key(lines)
@@ -163,6 +166,7 @@ def main(val_frac=0.03, dump_rejected=False, out="processed"):
                 kept.append(dict(art="\n".join(lines), h=f["h"], w=f["w"], source=source,
                                  category=rec["category"], description=description(rec),
                                  title=rec["title"], artist=rec["artist"], url=rec["url"],
+                                 signature=" ".join(sigs),
                                  split="val" if int(key, 16) % 1000 < val_frac * 1000
                                  else "train"))
     for split in ("train", "val"):
