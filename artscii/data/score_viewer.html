@@ -1,0 +1,311 @@
+<title>Artscii Quality Score</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a lab notebook page. Summary + metric table on top, then a sticky filter bar over a card grid of pieces. */
+:root {
+  --bg: #f4f6f7; --surface: #ffffff; --sunk: #eaeef0; --fg: #17202a; --muted: #5b6770; --line: #d6dde1;
+  --accent: #1f6f8b; --accent-soft: #d8eaf1;
+  --good: #2c7f4b; --good-soft: #dcefe2; --bad: #b8442b; --bad-soft: #f6e0da;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111619; --surface: #182024; --sunk: #0d1214; --fg: #e2e8eb; --muted: #94a2aa; --line: #2a353b;
+  --accent: #62b3d0; --accent-soft: #1b3440;
+  --good: #63c486; --good-soft: #173323; --bad: #ee7f63; --bad-soft: #3b1f18; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111619; --surface: #182024; --sunk: #0d1214; --fg: #e2e8eb; --muted: #94a2aa; --line: #2a353b;
+  --accent: #62b3d0; --accent-soft: #1b3440;
+  --good: #63c486; --good-soft: #173323; --bad: #ee7f63; --bad-soft: #3b1f18; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 28px 64px; display: grid; gap: 32px; }
+h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: 2rem; font-weight: 700; }
+h2 { font-size: 1.25rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); margin-top: 6px; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 2px; }
+.stat b { font-family: var(--display); font-size: 1.6rem; font-weight: 600; }
+.stat span { color: var(--muted); font-size: 0.85rem; }
+
+.section { display: grid; gap: 14px; }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 720px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.group { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+td.metric code { color: var(--accent); font-weight: 500; }
+.dir { white-space: nowrap; font-size: 0.85rem; }
+.bar { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bar i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+.wbar { position: relative; width: 90px; height: 6px; background: var(--sunk); border-radius: 3px; }
+.wbar i { position: absolute; top: 0; height: 6px; border-radius: 3px; }
+.wbar::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: var(--muted); }
+.note { color: var(--muted); font-size: 0.85rem; }
+
+.sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; }
+.src { display: grid; grid-template-columns: 9.5em 1fr 3.2em; align-items: center; gap: 10px; font-size: 0.88rem; }
+.src .track { height: 8px; background: var(--sunk); border-radius: 4px; overflow: hidden; }
+.src .track i { display: block; height: 100%; background: var(--good); }
+
+.toolbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  border-bottom: 1px solid var(--line); padding-block: 12px; display: grid; gap: 10px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.ctl { display: grid; gap: 3px; }
+.ctl label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; }
+select, input[type=search], input[type=number], button {
+  font: inherit; font-size: 0.88rem; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+input[type=number] { width: 4.6em; }
+input[type=search] { width: 12em; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.check { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; padding-block: 6px; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); cursor: pointer; font-weight: 500; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.count { color: var(--muted); font-size: 0.88rem; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: grid; min-width: 0; }
+.card.ok { border-top: 3px solid var(--good); }
+.card.miss { border-top: 3px solid var(--bad); }
+.chead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 8px; }
+.prob { display: flex; align-items: center; gap: 7px; margin-right: auto; }
+.prob b { font-family: var(--display); font-size: 1.15rem; font-weight: 600; }
+.pbar { width: 54px; height: 6px; background: var(--sunk); border-radius: 3px; position: relative; overflow: hidden; }
+.pbar i { position: absolute; inset: 0 auto 0 0; }
+.pbar::after { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 100%; background: var(--muted); }
+.chip { font-size: 0.74rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.chip.g { background: var(--good-soft); color: var(--good); }
+.chip.b { background: var(--bad-soft); color: var(--bad); }
+.chip.lab { background: transparent; border: 1px solid currentColor; }
+pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: var(--mono); font-size: 11px; line-height: 1.25;
+  overflow: auto; max-height: 340px; color: var(--fg); }
+.cfoot { padding: 8px 12px 10px; display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); min-width: 0; }
+.cfoot .cat { overflow-wrap: anywhere; }
+.cfoot button { justify-self: start; font-size: 0.78rem; padding: 3px 8px; }
+.feats { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; font-family: var(--mono); font-size: 0.76rem; color: var(--fg); }
+.feats span:nth-child(even) { text-align: right; }
+.more { justify-self: center; }
+.empty { padding: 40px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+@media (max-width: 520px) { h1 { font-size: 1.6rem; } .grid { grid-template-columns: 1fr; } .src { grid-template-columns: 7.5em 1fr 3em; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:14px">
+    <div>
+      <div class="eyebrow">CS180 · ASCII-art diffusion · data quality</div>
+      <h1>Artscii Quality Score</h1>
+      <p class="lede">A small classifier decides whether each piece in the cleaned dataset (<code>processed_v2</code>, artist signatures removed) is one coherent drawing worth training on. Below: what it looks at, how well it agrees with hand labels, and the pieces themselves.</p>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section class="section">
+    <div>
+      <h2>The 12 metrics it uses</h2>
+      <p class="lede">Logistic regression on these 12 numbers per piece; a piece passes when P(good) ≥ <span id="thr"></span>. <b>AUC</b> is the chance that a random good piece scores better than a random bad one on that metric alone (0.5 = no signal, 1 = perfect). <b>Weight</b> is the metric's push toward good (right) or bad (left) in the model, on standardized values; related metrics can share credit, so a small weight doesn't mean a metric is useless.</p>
+    </div>
+    <div class="tablebox"><table>
+      <thead><tr><th>Signal</th><th>Metric</th><th>What it measures</th><th>Good when</th><th>AUC alone</th><th>Weight</th></tr></thead>
+      <tbody id="mtable"></tbody>
+    </table></div>
+    <p class="note">* The weight points the opposite way from the metric on its own. That happens when metrics overlap: for example, once the model knows a piece's width-to-height ratio, extra height alone pushes slightly toward bad.</p>
+    <p class="note">How "good" was defined: one coherent, recognisable drawing dominating the piece. A short caption or signature is fine; text, banners, collages, image-conversion fills, frames and tiny pieces (under about 5 rows) are bad. Labels were made by eye from rendered images.</p>
+  </section>
+
+  <section class="section">
+    <h2>Pass rate by source</h2>
+    <div class="sources" id="sources"></div>
+  </section>
+
+  <section class="section" id="browse">
+    <div>
+      <h2>Browse pieces</h2>
+      <p class="lede">Random pieces show the model's P(good). Labelled pieces show their hand label next to an out-of-fold prediction, from a model that never saw that piece. Cards with a green top edge agree with their label; red means the model got it wrong.</p>
+    </div>
+    <div class="toolbar">
+      <div class="controls">
+        <div class="ctl"><label>Pieces</label>
+          <div class="seg" id="mode">
+            <button data-v="random" aria-pressed="true">Random sample</button>
+            <button data-v="labelled" aria-pressed="false">Labelled</button>
+            <button data-v="all" aria-pressed="false">Both</button>
+          </div></div>
+        <div class="ctl"><label for="pred">Prediction</label>
+          <select id="pred"><option value="any">Any</option><option value="g">Predicted good</option><option value="b">Predicted bad</option></select></div>
+        <div class="ctl"><label for="lab">Hand label</label>
+          <select id="lab"><option value="any">Any</option><option value="g">Labelled good</option><option value="b">Labelled bad</option>
+            <option value="right">Model agrees</option><option value="wrong">Model disagrees</option>
+            <option value="S">Labelled by Sahir</option><option value="C">Labelled by Claude</option></select></div>
+        <div class="ctl"><label for="src">Source</label><select id="src"><option value="any">All sources</option></select></div>
+        <div class="ctl"><label for="cat">Category</label><input type="search" id="cat" placeholder="e.g. animals"></div>
+        <div class="ctl"><label for="pmin">P(good)</label>
+          <div style="display:flex;gap:4px;align-items:center"><input type="number" id="pmin" min="0" max="1" step="0.05" value="0"><span>–</span><input type="number" id="pmax" min="0" max="1" step="0.05" value="1"></div></div>
+        <div class="ctl"><label for="sort">Order</label>
+          <select id="sort"><option value="shuffle">Random batch</option><option value="pdesc">P(good), high first</option>
+            <option value="pasc">P(good), low first</option><option value="unsure">Least sure first</option>
+            <option value="hdesc">Tallest first</option><option value="hasc">Shortest first</option><option value="wdesc">Widest first</option></select></div>
+        <label class="check"><input type="checkbox" id="fits"> Fits 64×32</label>
+        <label class="check"><input type="checkbox" id="signed"> Signature removed</label>
+        <button class="primary" id="reshuffle">New random batch</button>
+      </div>
+      <div class="count" id="count"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <button class="more" id="more">Show 48 more</button>
+  </section>
+</div>
+
+<script>
+const D = __DATA__;
+const S = D.summary, P = D.pieces, N = P.p.length, PAGE = 48;
+const fmt = n => n.toLocaleString("en-US");
+const pct = x => Math.round(x * 100) + "%";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+document.getElementById("thr").textContent = S.threshold;
+document.getElementById("stats").innerHTML = [
+  [fmt(S.n_pass), `of ${fmt(S.n_pieces)} pieces pass (${pct(S.n_pass / S.n_pieces)})`],
+  [S.cv_auc.toFixed(2), "AUC on hand labels (out-of-fold)"],
+  [pct(S.precision), "of pieces predicted good are labelled good"],
+  [pct(S.recall), "of labelled-good pieces are predicted good"],
+  [fmt(S.n_labels), `hand labels (${fmt(S.n_good)} good; ${fmt(S.n_sahir)} by Sahir)`],
+].map(([b, s]) => `<div class="stat"><b class="num">${b}</b><span>${s}</span></div>`).join("");
+
+const maxW = Math.max(...D.metrics.map(m => Math.abs(m.weight)));
+document.getElementById("mtable").innerHTML = D.metrics.map(m => {
+  const w = m.weight, wpx = Math.abs(w) / maxW * 50;
+  const wbar = `<span class="wbar"><i style="left:${w >= 0 ? 50 : 50 - wpx}%;width:${wpx}%;background:${w >= 0 ? "var(--good)" : "var(--bad)"}"></i></span>`;
+  return `<tr><td class="group">${esc(m.group)}</td><td class="metric"><code>${esc(m.name)}</code></td><td>${esc(m.explain)}</td>
+    <td class="dir">${m.good_when === "high" ? "↑ higher" : "↓ lower"}</td>
+    <td><span class="bar num"><i style="width:${(m.auc - 0.5) * 200}px"></i>${m.auc.toFixed(2)}</span></td>
+    <td><span class="bar num">${wbar}${w > 0 ? "+" : ""}${w.toFixed(2)}${(w > 0) !== (m.good_when === "high") ? " *" : ""}</span></td></tr>`;
+}).join("");
+
+const SRC_NAME = {asciiart_eu: "asciiart.eu", ascii_art_de: "ascii-art.de", ascii_co_uk: "ascii.co.uk",
+  asciiart_eu_usenet: "Usenet (asciiart.eu)", chris_com: "chris.com", emporium: "ASCII Art Emporium"};
+const sname = s => SRC_NAME[s] || s;
+document.getElementById("sources").innerHTML = Object.entries(S.by_source).map(([s, v]) =>
+  `<div class="src"><span>${esc(sname(s))}</span><span class="track"><i style="width:${v.pass_rate * 100}%"></i></span><span class="num">${pct(v.pass_rate)}</span></div>`).join("");
+const srcSel = document.getElementById("src");
+D.sources.forEach((s, i) => srcSel.insertAdjacentHTML("beforeend", `<option value="${i}">${esc(sname(s))}</option>`));
+
+const H = new Int16Array(N), W = new Int16Array(N);
+for (let i = 0; i < N; i++) { const L = P.art[i].split("\n"); H[i] = L.length; W[i] = Math.max(...L.map(l => l.length)); }
+let order = [], shown = 0, shuffleKey = new Float64Array(N);
+function reshuffle() { for (let i = 0; i < N; i++) shuffleKey[i] = Math.random(); }
+reshuffle();
+const state = { mode: "random" };
+
+function matches(i) {
+  const lab = P.label[i], pg = P.p[i] >= S.threshold;
+  if (state.mode === "random" && lab !== -1) return false;
+  if (state.mode === "labelled" && lab === -1) return false;
+  const pr = val("pred"); if (pr === "g" && !pg) return false; if (pr === "b" && pg) return false;
+  const lf = val("lab");
+  if (lf !== "any") {
+    if (lab === -1) return false;
+    if (lf === "g" && lab !== 1) return false; if (lf === "b" && lab !== 0) return false;
+    if (lf === "right" && pg !== (lab === 1)) return false; if (lf === "wrong" && pg === (lab === 1)) return false;
+    if ((lf === "S" || lf === "C") && P.by[i] !== lf) return false;
+  }
+  const s = val("src"); if (s !== "any" && P.src[i] !== +s) return false;
+  const c = val("cat").trim().toLowerCase(); if (c && !P.cat[i].toLowerCase().includes(c)) return false;
+  const lo = +val("pmin") || 0, hiRaw = val("pmax"), hi = hiRaw === "" ? 1 : +hiRaw;
+  if (P.p[i] < lo || P.p[i] > hi) return false;
+  if (document.getElementById("fits").checked && (H[i] > 32 || W[i] > 64)) return false;
+  if (document.getElementById("signed").checked && !P.sig[i]) return false;
+  return true;
+}
+const val = id => document.getElementById(id).value;
+const SORTS = {
+  shuffle: (a, b) => shuffleKey[a] - shuffleKey[b], pdesc: (a, b) => P.p[b] - P.p[a], pasc: (a, b) => P.p[a] - P.p[b],
+  unsure: (a, b) => Math.abs(P.p[a] - 0.5) - Math.abs(P.p[b] - 0.5),
+  hdesc: (a, b) => H[b] - H[a], hasc: (a, b) => H[a] - H[b], wdesc: (a, b) => W[b] - W[a],
+};
+
+function card(i) {
+  const p = P.p[i], pg = p >= S.threshold, lab = P.label[i];
+  const cls = lab === -1 ? "" : (pg === (lab === 1) ? "ok" : "miss");
+  const labChip = lab === -1 ? "" :
+    `<span class="chip lab ${lab ? "g" : "b"}" title="Hand label by ${P.by[i] === "S" ? "Sahir" : "Claude"}">Labelled ${lab ? "good" : "bad"} · ${P.by[i] === "S" ? "Sahir" : "Claude"}</span>`;
+  const cat = P.cat[i] ? esc(P.cat[i]) : "<i>no category</i>";
+  const sig = P.sig[i] ? `<span>Signature removed: <span class="mono">${esc(P.sig[i])}</span></span>` : "";
+  return `<article class="card ${cls}">
+    <div class="chead">
+      <span class="prob" title="P(good)${lab === -1 ? "" : ", out-of-fold"}"><b class="num">${p.toFixed(2)}</b>
+        <span class="pbar"><i style="width:${p * 100}%;background:${pg ? "var(--good)" : "var(--bad)"}"></i></span></span>
+      <span class="chip ${pg ? "g" : "b"}">Predicted ${pg ? "good" : "bad"}</span>${labChip}
+    </div>
+    <pre class="art">${esc(P.art[i])}</pre>
+    <div class="cfoot">
+      <span class="cat">${esc(sname(D.sources[P.src[i]]))} · ${cat} · ${H[i]}×${W[i]}</span>${sig}
+      <button data-i="${i}" class="fbtn" aria-expanded="false">Show metrics</button>
+      <div class="feats" hidden></div>
+    </div></article>`;
+}
+
+function render(reset) {
+  const grid = document.getElementById("grid");
+  if (reset) {
+    order = [];
+    for (let i = 0; i < N; i++) if (matches(i)) order.push(i);
+    order.sort(SORTS[val("sort")]);
+    shown = 0; grid.innerHTML = "";
+  }
+  const next = order.slice(shown, shown + PAGE);
+  grid.insertAdjacentHTML("beforeend", next.map(card).join(""));
+  shown += next.length;
+  if (!order.length) grid.innerHTML = `<div class="empty">No pieces match these filters. Widen the P(good) range or set Hand label to Any.</div>`;
+  const good = order.filter(i => P.p[i] >= S.threshold).length;
+  document.getElementById("count").textContent = order.length
+    ? `${fmt(order.length)} pieces match · ${pct(good / order.length)} predicted good · showing ${fmt(shown)}` : "";
+  document.getElementById("more").hidden = shown >= order.length;
+}
+
+document.getElementById("mode").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.mode = b.dataset.v;
+  document.querySelectorAll("#mode button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  render(true);
+});
+["pred", "lab", "src", "sort", "fits", "signed", "pmin", "pmax"].forEach(id =>
+  document.getElementById(id).addEventListener("change", () => {
+    if (id === "lab" && val("lab") !== "any" && state.mode === "random") document.querySelector('#mode button[data-v="labelled"]').click();
+    else render(true);
+  }));
+document.getElementById("cat").addEventListener("input", () => render(true));
+document.getElementById("reshuffle").addEventListener("click", () => {
+  reshuffle(); document.getElementById("sort").value = "shuffle"; render(true);
+});
+document.getElementById("more").addEventListener("click", () => render(false));
+document.getElementById("grid").addEventListener("click", e => {
+  const b = e.target.closest(".fbtn"); if (!b) return;
+  const box = b.nextElementSibling, i = +b.dataset.i;
+  if (!box.innerHTML) box.innerHTML = D.metrics.map((m, j) => {
+    const v = P.f[i][j];
+    return `<span>${esc(m.name)}</span><span>${v === null ? "–" : (+v).toFixed(3)}</span>`;
+  }).join("");
+  box.hidden = !box.hidden;
+  b.textContent = box.hidden ? "Show metrics" : "Hide metrics";
+  b.setAttribute("aria-expanded", !box.hidden);
+});
+render(true);
+</script>

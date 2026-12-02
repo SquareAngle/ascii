@@ -13,6 +13,9 @@
 - [x] Artist signatures (`jgs`, `ejm97`, `-Row`, ...) stripped in `clean.py` before filtering
       (`artscii/data/signatures.{py,txt}`; list curated from edge-placed tokens)
 - [x] Threshold: P(good) >= 0.5 (Sahir, 2026-12-01)
+- [x] Quality model now 12 metrics, fit on signature-stripped labels (CV AUC 0.856):
+      22,679 of 103,094 pass. Page: `artscii/data/score_viewer.py`
+      https://claude.ai/artifact/KiPhBTVaBuByusGYz5HeqG
 
 ```bash
 python -m artscii.scrape.wayback_chris         # -> raw/chris_com.jsonl (Wayback, 1.5 s/page)
@@ -22,6 +25,7 @@ python -m artscii.data.quality                 # -> ~/artscii_data/quality/{piec
 python -m artscii.data.quality_analyze --labels <labels.jsonl ...>
 python -m artscii.data.quality_score           # -> processed_v2/quality.jsonl {key, p_good, pass}
 python -m artscii.data.quality_viewer          # -> ~/artscii_data/quality/viewer.html
+python -m artscii.data.score_viewer            # -> ~/artscii_data/quality/score_viewer.html
 python -m artscii.data.render_sheets SAMPLE.jsonl OUT_DIR   # PNG sheets for labelling by eye
 ```
 
