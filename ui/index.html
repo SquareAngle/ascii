@@ -6,145 +6,198 @@
 <title>artscii</title>
 <style>
   :root {
-    --bg: #fafaf8; --panel: #ffffff; --fg: #1b1b1b; --muted: #6b6b66; --line: #e2e2dc;
-    --canvas: #f3f3ef; --mask: #cfcfc8; --new: #1f6feb; --accent: #1f6feb; --accent-fg: #ffffff;
-    --error: #b42318;
+    --paper: #f4f2ec; --ink: #1c1c1a; --muted: #8a877e; --faint: #c9c5ba; --rule: #d6d2c7;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #121212; --panel: #1a1a1a; --fg: #ececec; --muted: #9a9a94; --line: #2e2e2b;
-      --canvas: #181818; --mask: #3d3d39; --new: #6aa8ff; --accent: #4c8dff; --accent-fg: #0b0b0b;
-      --error: #ff8a80;
+      --paper: #111110; --ink: #deddd6; --muted: #85837b; --faint: #3a3935; --rule: #2c2b28;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #121212; --panel: #1a1a1a; --fg: #ececec; --muted: #9a9a94; --line: #2e2e2b;
-    --canvas: #181818; --mask: #3d3d39; --new: #6aa8ff; --accent: #4c8dff; --accent-fg: #0b0b0b;
-    --error: #ff8a80;
+    --paper: #111110; --ink: #deddd6; --muted: #85837b; --faint: #3a3935; --rule: #2c2b28;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .sub { color: var(--muted); margin: 0 0 20px; }
-  .models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  .model { text-align: left; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
-           border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
-  .model b { display: block; font-size: 14px; }
-  .model span { color: var(--muted); font-size: 12.5px; }
-  .model[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  form { display: flex; gap: 8px; }
-  input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px;
-                     border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
-  button.go { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0;
-              background: var(--accent); color: var(--accent-fg); cursor: pointer; }
-  button.go:disabled { opacity: 0.55; cursor: default; }
-  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
-  .examples button { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px;
-                     border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
-  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-  pre#art { margin: 0; background: var(--canvas); border-radius: 8px; padding: 8px;
-            font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; line-height: 1.0;
-            white-space: pre; overflow: hidden; color: var(--fg); }
-  .m { color: var(--mask); } .n { color: var(--new); font-weight: 700; }
-  .bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap;
-         color: var(--muted); font-size: 13px; }
-  .progress { flex: 1; min-width: 120px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-  .progress i { display: block; height: 100%; width: 0; background: var(--accent); }
-  .bar button, .bar select { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 8px;
-                             border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
-  details { margin-top: 14px; color: var(--muted); font-size: 13.5px; }
-  details label { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-  details input[type=range] { width: 180px; }
-  .status { min-height: 1.4em; margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
-  .status.error { color: var(--error); }
-  @media (max-width: 600px) { .models { grid-template-columns: 1fr; } }
+  html { background: var(--paper); }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+  main { max-width: 820px; margin: 0 auto; padding: 28px 16px 56px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 1px dashed var(--ink); outline-offset: 2px; }
+
+  .logo { margin: 0; line-height: 1.15; white-space: pre; }
+  .tagline { color: var(--muted); margin: 6px 0 26px; }
+
+  .row { display: flex; gap: 14px; align-items: baseline; margin-bottom: 14px; }
+  .key { color: var(--muted); width: 6ch; flex: none; }
+  .models { display: flex; flex-wrap: wrap; gap: 2px 22px; flex: 1; min-width: 0; }
+  #examples { flex: 1; min-width: 0; }
+  .model { white-space: nowrap; color: var(--muted); }
+  .model[aria-checked="true"] { color: var(--ink); }
+  .model:hover { color: var(--ink); }
+  .note { color: var(--muted); margin: -8px 0 14px calc(6ch + 14px); }
+
+  form.row { flex-wrap: nowrap; }
+  .prompt { flex: 1; min-width: 0; display: flex; gap: 1ch; border-bottom: 1px solid var(--ink); }
+  .prompt span { flex: none; }
+  .prompt input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 2px 0;
+                  outline: none; }
+  .prompt input::placeholder { color: var(--faint); }
+  .btn { white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  .btn:disabled { color: var(--muted); cursor: default; }
+
+  .examples { color: var(--muted); }
+  .examples button { color: var(--muted); }
+  .examples button:hover { color: var(--ink); text-decoration: underline; }
+
+  pre#art { margin: 18px 0 0; line-height: 1.0; white-space: pre; overflow: hidden; }
+  .m { color: var(--faint); }
+  .n { background: var(--ink); color: var(--paper); }
+  .f { color: var(--muted); }
+
+  .controls { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-top: 10px; }
+  #progress { white-space: pre; color: var(--muted); }
+
+  /* 4-stop speed slider: a hairline track, a dot per stop, the stop names under them */
+  .speed { display: flex; align-items: center; gap: 12px; }
+  .stops { position: relative; width: 210px; height: 34px; --r: 6px; }
+  .stops::before { content: ""; position: absolute; left: var(--r); right: var(--r); top: 9px;
+                   border-top: 1px solid var(--muted); }
+  .dot { position: absolute; top: 6px; width: 7px; height: 7px; margin-left: -3.5px;
+         border-radius: 50%; background: var(--paper); border: 1px solid var(--muted); pointer-events: none; }
+  .label { position: absolute; top: 18px; transform: translateX(-50%); font-size: 11.5px;
+           color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .label.on { color: var(--ink); }
+  .stops input { position: absolute; inset: 0 0 auto 0; height: 19px; margin: 0; width: 100%;
+                 background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .stops input::-webkit-slider-runnable-track { height: 19px; background: transparent; }
+  .stops input::-moz-range-track { height: 19px; background: transparent; }
+  .stops input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px;
+                                       margin-top: 3.5px; border-radius: 50%; background: var(--ink); border: 0; }
+  .stops input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 0; }
+
+  .status { min-height: 1.5em; margin: 14px 0 0; color: var(--muted); }
+  .status.error { color: var(--ink); }
+
+  details { margin-top: 22px; color: var(--muted); }
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  details[open] summary .caret::before { content: "-"; }
+  summary .caret::before { content: "+"; }
+  .setting { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .setting input[type=range] { -webkit-appearance: none; appearance: none; width: 180px; height: 12px;
+                               background: transparent; cursor: pointer; }
+  .setting input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--muted); }
+  .setting input[type=range]::-moz-range-track { height: 1px; background: var(--muted); }
+  .setting input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px;
+                                                     margin-top: -5px; border-radius: 50%; background: var(--ink); }
+  .setting input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--ink); }
+  .setting output { color: var(--ink); min-width: 4ch; }
+  .toggle[aria-checked="true"] { color: var(--ink); }
 </style>
 </head>
 <body>
 <main>
-  <h1>artscii</h1>
-  <p class="sub">Describe a picture, pick a model, and watch it fill in one step at a time.</p>
+<pre class="logo" aria-label="artscii">+-----------+
+|  artscii  |
++-----------+</pre>
+<p class="tagline">type a picture. watch it fill in, one step at a time.</p>
 
-  <div class="models" id="models" role="group" aria-label="Model"></div>
+<div class="row">
+  <span class="key">model</span>
+  <div class="models" id="models" role="radiogroup" aria-label="Model"></div>
+</div>
+<p class="note" id="note"></p>
 
-  <form id="form">
-    <input id="prompt" type="text" maxlength="200" placeholder="a cat sitting on a fence" autocomplete="off" aria-label="Prompt">
-    <button class="go" id="go" type="submit">Generate</button>
-  </form>
-  <div class="examples" id="examples"></div>
+<form class="row" id="form">
+  <span class="key">prompt</span>
+  <label class="prompt"><span>&gt;</span>
+    <input id="prompt" type="text" maxlength="200" placeholder="a cat sitting on a fence"
+           autocomplete="off" aria-label="Prompt"></label>
+  <button class="btn" id="go" type="submit">[ generate ]</button>
+</form>
+<div class="row examples">
+  <span class="key">try</span>
+  <span id="examples"></span>
+</div>
 
-  <div class="stage">
-    <pre id="art" aria-live="off"></pre>
-    <div class="bar">
-      <span id="stepLabel">ready</span>
-      <div class="progress"><i id="progress"></i></div>
-      <button id="replay" type="button" disabled>Replay</button>
-      <label>speed
-        <select id="speed">
-          <option value="80">slow</option>
-          <option value="25" selected>normal</option>
-          <option value="6">fast</option>
-          <option value="0">instant</option>
-        </select>
-      </label>
+<pre id="art" aria-live="off"></pre>
+
+<div class="controls">
+  <span id="progress"></span>
+  <button class="btn" id="replay" type="button" disabled>[ replay ]</button>
+  <div class="speed">
+    <span class="f">speed</span>
+    <div class="stops" id="stops">
+      <input id="speed" type="range" min="0" max="3" step="1" value="1" aria-label="Playback speed"
+             aria-valuetext="normal">
     </div>
   </div>
-  <p class="status" id="status" role="status"></p>
+</div>
+<p class="status" id="status" role="status"></p>
 
-  <details>
-    <summary>Settings</summary>
-    <label>Guidance <input id="guidance" type="range" min="1" max="10" step="0.5" value="5">
-      <output id="guidanceOut">5</output></label>
-    <label><input id="keepSeed" type="checkbox"> Reuse the last seed (same noise, so only the model or prompt changes)</label>
-    <p id="seedInfo"></p>
-  </details>
+<details>
+  <summary><span class="caret"></span> settings</summary>
+  <div class="setting">guidance
+    <input id="guidance" type="range" min="1" max="10" step="0.5" value="5" aria-label="Guidance">
+    <output id="guidanceOut">5.0</output></div>
+  <div class="setting"><button class="toggle" id="keepSeed" type="button" role="checkbox"
+       aria-checked="false">[ ] reuse last seed</button>
+    <span id="seedInfo"></span></div>
+</details>
 </main>
 
 <script>
-const W = 64, H = 32, MASK = '▒';
+const W = 64, H = 32, MASK = '.';
+const SPEEDS = [['slow', 80], ['normal', 25], ['fast', 6], ['instant', 0]];
 const EXAMPLES = ['a cat', 'a horse', 'an elephant', 'a butterfly', 'a lighthouse', 'a penguin', 'a castle', 'a rose'];
 const $ = id => document.getElementById(id);
 const art = $('art'), status = $('status');
-let model = null, result = null, timer = null, lastSeed = null;
+let model = null, result = null, timer = null, lastSeed = null, MODELS = [];
 
-function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-// Fit the 64-column canvas to the panel width, from the font's measured character width.
+// Fit the framed 66-column canvas to the page width, from the font's measured character width.
 function fit() {
   const probe = document.createElement('span');
-  probe.textContent = MASK.repeat(W); probe.style.fontSize = '100px'; probe.style.visibility = 'hidden';
+  probe.textContent = '-'.repeat(W + 2); probe.style.fontSize = '100px'; probe.style.visibility = 'hidden';
   art.appendChild(probe);
-  const perPx = probe.getBoundingClientRect().width / 100;  // width of 64 chars per px of font size
+  const perPx = probe.getBoundingClientRect().width / 100;
   probe.remove();
-  const w = art.clientWidth - 16;
-  art.style.fontSize = Math.max(5, Math.min(18, w / perPx)) + 'px';
+  art.style.fontSize = Math.max(4.5, Math.min(18, art.clientWidth / perPx)) + 'px';
 }
 addEventListener('resize', fit);
 
-function draw(s) {  // the grid as it stood after step s (0 = all masked)
-  let out = '', run = '', cls = '';
-  const flush = () => { if (run) out += cls ? `<span class="${cls}">${esc(run)}</span>` : esc(run); run = ''; };
-  for (let k = 0; k < W * H; k++) {
-    if (k > 0 && k % W === 0) { flush(); cls = ''; out += '\n'; }
-    const at = result ? result.step.at(k) : 0;
-    const hidden = !result || at === 0 || at > s;
-    const ch = hidden ? MASK : result.text.charAt(k);
-    const c = hidden ? 'm' : (at === s && s < result.steps ? 'n' : '');
-    if (c !== cls) { flush(); cls = c; }
-    run += ch;
+function bar(s, total) {
+  const n = 24, full = Math.round(s / total * n);
+  return `[${'#'.repeat(full)}${'.'.repeat(n - full)}] ${String(s).padStart(3, '0')}/${total}`;
+}
+
+function draw(s) {  // the grid after step s (0 = nothing committed), in an ASCII frame
+  const edge = `<span class="f">+${'-'.repeat(W)}+</span>`;
+  let out = edge + '\n';
+  for (let r = 0; r < H; r++) {
+    let line = '', run = '', cls = '';
+    const flush = () => { if (run) line += cls ? `<span class="${cls}">${esc(run)}</span>` : esc(run); run = ''; };
+    for (let c = 0; c < W; c++) {
+      const k = r * W + c, at = result ? result.step.at(k) : 0;
+      const hidden = !result || at === 0 || at > s;
+      const ch = hidden ? MASK : result.text.charAt(k);
+      const cl = hidden ? 'm' : (at === s && s < result.steps ? 'n' : '');
+      if (cl !== cls) { flush(); cls = cl; }
+      run += ch;
+    }
+    flush();
+    out += `<span class="f">|</span>${line}<span class="f">|</span>\n`;
   }
-  flush();
-  art.innerHTML = out;
-  const total = result ? result.steps : 1;
-  $('stepLabel').textContent = result ? `step ${s} / ${total}` : 'ready';
-  $('progress').style.width = `${(s / total) * 100}%`;
+  art.innerHTML = out + edge;
+  $('progress').textContent = result ? bar(s, result.steps) : bar(0, 128);
 }
 
 function play() {
   clearTimeout(timer);
-  const delay = +$('speed').value;
+  const delay = SPEEDS.at(+$('speed').value)[1];
   if (delay === 0) { draw(result.steps); return; }
   let s = 0;
   const tick = () => { draw(++s); if (s < result.steps) timer = setTimeout(tick, delay); };
@@ -155,64 +208,94 @@ async function generate(prompt) {
   if (!prompt) { $('prompt').focus(); return; }
   clearTimeout(timer);
   $('go').disabled = true; $('replay').disabled = true;
-  status.className = 'status'; status.textContent = 'Sampling…';
+  status.className = 'status'; status.textContent = '# sampling...';
   const slow = setTimeout(() => {
-    status.textContent = 'Waking up the GPU. The first request after a quiet spell takes about a minute.';
+    status.textContent = '# waking up the gpu. the first request after a quiet spell takes about a minute.';
   }, 4000);
   const body = { model, prompt, guidance: +$('guidance').value };
-  if ($('keepSeed').checked && lastSeed !== null) body.seed = lastSeed;
+  if ($('keepSeed').getAttribute('aria-checked') === 'true' && lastSeed !== null) body.seed = lastSeed;
   try {
     const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify(body) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `http ${r.status}`);
     result = await r.json();
     lastSeed = result.seed;
-    status.textContent = `${labelOf(model)} · guidance ${body.guidance} · sampled in ${result.seconds}s`;
-    $('seedInfo').textContent = `Last seed: ${result.seed}`;
+    status.textContent = `# ${labelOf(model)} · guidance ${body.guidance} · seed ${result.seed} · ${result.seconds}s`;
+    $('seedInfo').textContent = `last: ${result.seed}`;
     $('replay').disabled = false;
     play();
   } catch (e) {
     status.className = 'status error';
-    status.textContent = `Couldn't generate: ${typeof e.message === 'string' ? e.message : 'request failed'}`;
+    status.textContent = `! couldn't generate: ${typeof e.message === 'string' ? e.message : 'request failed'}`;
   } finally {
     clearTimeout(slow);
     $('go').disabled = false;
   }
 }
 
-let MODELS = [];
-function labelOf(id) { const m = MODELS.find(m => m.id === id); return m ? m.label : id; }
+function labelOf(id) { const m = MODELS.find(m => m.id === id); return m ? m.label.toLowerCase() : id; }
 function selectModel(id) {
   model = id;
-  document.querySelectorAll('.model').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  document.querySelectorAll('.model').forEach(b => {
+    const on = b.dataset.id === id;
+    b.setAttribute('aria-checked', String(on));
+    b.textContent = `(${on ? '*' : ' '}) ${b.dataset.label}`;
+  });
+  const m = MODELS.find(m => m.id === id);
+  $('note').textContent = m ? m.note : '';
+}
+
+function buildSpeed() {
+  const stops = $('stops'), input = $('speed'), r = 6;
+  SPEEDS.forEach(([name], i) => {
+    const pos = `calc(${r}px + ${i} * (100% - ${2 * r}px) / ${SPEEDS.length - 1})`;
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.left = pos;
+    const lab = document.createElement('span'); lab.className = 'label'; lab.style.left = pos;
+    lab.textContent = name; lab.dataset.i = i;
+    lab.onclick = () => { input.value = i; syncSpeed(); };
+    stops.insertBefore(dot, input); stops.appendChild(lab);
+  });
+  input.oninput = syncSpeed;
+  syncSpeed();
+}
+function syncSpeed() {
+  const i = +$('speed').value;
+  $('speed').setAttribute('aria-valuetext', SPEEDS.at(i)[0]);
+  document.querySelectorAll('.label').forEach(l => l.classList.toggle('on', +l.dataset.i === i));
 }
 
 async function init() {
-  fit(); draw(0);
-  EXAMPLES.forEach(p => {
+  fit(); draw(0); buildSpeed();
+  EXAMPLES.forEach((p, i) => {
+    if (i) $('examples').append(' · ');
     const b = document.createElement('button'); b.type = 'button'; b.textContent = p;
     b.onclick = () => { $('prompt').value = p; generate(p); };
     $('examples').appendChild(b);
   });
   try {
-    const r = await fetch('/api/models'); const d = await r.json();
+    const d = await (await fetch('/api/models')).json();
     MODELS = d.models;
     MODELS.forEach(m => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'model'; b.dataset.id = m.id;
-      b.innerHTML = `<b>${esc(m.label)}</b><span>${esc(m.note)}</span>`;
+      b.type = 'button'; b.className = 'model'; b.role = 'radio';
+      b.dataset.id = m.id; b.dataset.label = m.label.toLowerCase();
       b.onclick = () => selectModel(m.id);
       $('models').appendChild(b);
     });
     selectModel(d.default);
   } catch (e) {
-    status.className = 'status error'; status.textContent = 'Could not load the model list.';
+    status.className = 'status error'; status.textContent = '! could not load the model list';
   }
 }
 
 $('form').onsubmit = e => { e.preventDefault(); generate($('prompt').value.trim()); };
 $('replay').onclick = () => result && play();
-$('guidance').oninput = () => { $('guidanceOut').textContent = $('guidance').value; };
+$('guidance').oninput = () => { $('guidanceOut').textContent = (+$('guidance').value).toFixed(1); };
+$('keepSeed').onclick = e => {
+  const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
+  e.currentTarget.setAttribute('aria-checked', String(on));
+  e.currentTarget.textContent = `[${on ? 'x' : ' '}] reuse last seed`;
+};
 init();
 </script>
 </body>
