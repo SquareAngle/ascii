@@ -102,6 +102,17 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
 .feats { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; font-family: var(--mono); font-size: 0.76rem; color: var(--fg); }
 .feats span:nth-child(even) { text-align: right; }
 .more { justify-self: center; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.actions button[aria-pressed="true"].og { background: var(--good); color: var(--bg); border-color: var(--good); }
+.actions button[aria-pressed="true"].ob { background: var(--bad); color: var(--bg); border-color: var(--bad); }
+.chip.ov { background: var(--accent-soft); color: var(--accent); }
+.why { display: grid; gap: 4px; font-size: 0.78rem; color: var(--fg); }
+.why .row { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: start; }
+.why .push { position: relative; height: 8px; margin-top: 5px; background: var(--sunk); border-radius: 4px; }
+.why .push i { position: absolute; top: 0; height: 8px; border-radius: 4px; }
+.why .push::after { content: ""; position: absolute; left: 50%; top: -2px; width: 1px; height: 12px; background: var(--muted); }
+.why small { color: var(--muted); }
+.storenote { font-size: 0.82rem; color: var(--muted); }
 .empty { padding: 40px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
 @media (max-width: 520px) { h1 { font-size: 1.6rem; } .grid { grid-template-columns: 1fr; } .src { grid-template-columns: 7.5em 1fr 3em; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
@@ -131,6 +142,12 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
   </section>
 
   <section class="section">
+    <h2>Reading a piece's score</h2>
+    <p class="lede">Every piece starts at P(good) = <b id="baseP"></b>, because most pieces in the labelled sample are bad. Each metric then pushes the score up or down, by how far the piece is from typical and by the metric's weight. A piece passes only if the pushes toward good outweigh that starting point. Open <b>Why?</b> on any card to see its pushes.</p>
+    <p class="lede">If the model is wrong about a piece, use <b>Mark good</b> or <b>Mark bad</b>. Overrides are shared with everyone who opens this page, and they become training labels the next time the classifier is refit.</p>
+  </section>
+
+  <section class="section">
     <h2>Pass rate by source</h2>
     <div class="sources" id="sources"></div>
   </section>
@@ -153,7 +170,8 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
         <div class="ctl"><label for="lab">Hand label</label>
           <select id="lab"><option value="any">Any</option><option value="g">Labelled good</option><option value="b">Labelled bad</option>
             <option value="right">Model agrees</option><option value="wrong">Model disagrees</option>
-            <option value="S">Labelled by Sahir</option><option value="C">Labelled by Claude</option></select></div>
+            <option value="S">Labelled by Sahir</option><option value="C">Labelled by Claude</option>
+            <option value="O">Overridden on this page</option></select></div>
         <div class="ctl"><label for="src">Source</label><select id="src"><option value="any">All sources</option></select></div>
         <div class="ctl"><label for="cat">Category</label><input type="search" id="cat" placeholder="e.g. animals"></div>
         <div class="ctl"><label for="pmin">P(good)</label>
@@ -167,6 +185,7 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
         <button class="primary" id="reshuffle">New random batch</button>
       </div>
       <div class="count" id="count"></div>
+      <div class="storenote" id="storenote">Connecting to the shared override store…</div>
     </div>
     <div class="grid" id="grid"></div>
     <button class="more" id="more">Show 48 more</button>
@@ -216,10 +235,12 @@ const state = { mode: "random" };
 
 function matches(i) {
   const lab = P.label[i], pg = P.p[i] >= S.threshold;
-  if (state.mode === "random" && lab !== -1) return false;
+  if (val("lab") === "O") { /* overrides can be on any piece */ }
+  else if (state.mode === "random" && lab !== -1) return false;
   if (state.mode === "labelled" && lab === -1) return false;
   const pr = val("pred"); if (pr === "g" && !pg) return false; if (pr === "b" && pg) return false;
   const lf = val("lab");
+  if (lf === "O") return overrides.has(P.key[i]) || P.by[i] === "O";
   if (lf !== "any") {
     if (lab === -1) return false;
     if (lf === "g" && lab !== 1) return false; if (lf === "b" && lab !== 0) return false;
@@ -235,6 +256,64 @@ function matches(i) {
   return true;
 }
 const val = id => document.getElementById(id).value;
+const M = D.model, NF = D.metrics.length;
+const sigmoid = t => 1 / (1 + Math.exp(-t));
+document.getElementById("baseP").textContent = pct(sigmoid(M.intercept));
+function pushes(i) {
+  return D.metrics.map((m, j) => {
+    const x = P.f[i][j] === null ? 0 : P.f[i][j];
+    const z = (x - M.mean[j]) / M.scale[j];
+    return { j, x, z, c: M.coef[j] * z };
+  });
+}
+function whyHTML(i) {
+  const ps = pushes(i), logit = M.intercept + ps.reduce((a, b) => a + b.c, 0);
+  const maxc = Math.max(1, ...ps.map(p => Math.abs(p.c)));
+  const rows = ps.filter(p => Math.abs(p.c) >= 0.05).sort((a, b) => a.c - b.c).map(p => {
+    const m = D.metrics[p.j], w = Math.abs(p.c) / maxc * 50;
+    const phrase = p.z >= 0 ? m.phrase[0] : m.phrase[1];
+    const v = Math.abs(p.x) >= 10 ? p.x.toFixed(0) : (+p.x).toFixed(2), med = Math.abs(M.median[p.j]) >= 10 ? M.median[p.j].toFixed(0) : M.median[p.j].toFixed(2);
+    return `<div class="row"><span class="push"><i style="left:${p.c >= 0 ? 50 : 50 - w}%;width:${w}%;background:${p.c >= 0 ? "var(--good)" : "var(--bad)"}"></i></span>
+      <span>${p.c >= 0 ? "▲" : "▼"} ${esc(phrase)} <small>(<span class="mono">${esc(m.name)}</span> ${v}; typical ${med}; ${p.c >= 0 ? "+" : ""}${p.c.toFixed(2)})</small></span></div>`;
+  }).join("");
+  const note = P.label[i] === -1 ? "" : ` <small>The P(good) on this card is out-of-fold, so it differs slightly.</small>`;
+  return `<div><small>Starts at ${pct(sigmoid(M.intercept))}; pushes in log-odds, bad at top. Full model: ${pct(sigmoid(logit))}.${note}</small></div>${rows}`;
+}
+
+// ---------- overrides (shared db) ----------
+const overrides = new Map();  // key -> {good, by}
+let db = null, user = null, me = null, names = {};
+async function setOverride(i, v, btn) {
+  const k = P.key[i], prev = overrides.get(k);
+  const ref = db.collection("overrides").doc(k);
+  btn.disabled = true;
+  try {
+    if (prev && prev.good === v) { overrides.delete(k); await ref.delete(); }
+    else { overrides.set(k, { good: v, by: me }); await ref.set({ good: v, by: me, at: Date.now() }); }
+  } catch (e) {
+    if (prev) overrides.set(k, prev); else overrides.delete(k);
+    note(`That override wasn't saved (${e.code || "error"}). Try again.`);
+  }
+  btn.disabled = false;
+  refreshCard(i);
+}
+function ovName(by) { return by && by === me ? "you" : (names[by] || "a teammate"); }
+function ovHTML(i) {
+  const o = overrides.get(P.key[i]);
+  return o ? `<span class="chip ov">Override: ${o.good ? "good" : "bad"} · ${esc(ovName(o.by))}</span>` : "";
+}
+function refreshCard(i) {
+  const c = document.querySelector(`article[data-i="${i}"]`); if (!c) return;
+  const o = overrides.get(P.key[i]);
+  c.querySelector(".ovslot").innerHTML = ovHTML(i);
+  c.querySelectorAll(".actions .og, .actions .ob").forEach(b => {
+    b.disabled = !db;
+    b.setAttribute("aria-pressed", !!o && o.good === (b.classList.contains("og") ? 1 : 0));
+  });
+}
+function ovGood(i) { const o = overrides.get(P.key[i]); return o ? o.good : -1; }
+function note(t) { document.getElementById("storenote").textContent = t; }
+
 const SORTS = {
   shuffle: (a, b) => shuffleKey[a] - shuffleKey[b], pdesc: (a, b) => P.p[b] - P.p[a], pasc: (a, b) => P.p[a] - P.p[b],
   unsure: (a, b) => Math.abs(P.p[a] - 0.5) - Math.abs(P.p[b] - 0.5),
@@ -245,19 +324,25 @@ function card(i) {
   const p = P.p[i], pg = p >= S.threshold, lab = P.label[i];
   const cls = lab === -1 ? "" : (pg === (lab === 1) ? "ok" : "miss");
   const labChip = lab === -1 ? "" :
-    `<span class="chip lab ${lab ? "g" : "b"}" title="Hand label by ${P.by[i] === "S" ? "Sahir" : "Claude"}">Labelled ${lab ? "good" : "bad"} · ${P.by[i] === "S" ? "Sahir" : "Claude"}</span>`;
+    `<span class="chip lab ${lab ? "g" : "b"}">Labelled ${lab ? "good" : "bad"} · ${{S: "Sahir", C: "Claude", O: "page override"}[P.by[i]]}</span>`;
   const cat = P.cat[i] ? esc(P.cat[i]) : "<i>no category</i>";
   const sig = P.sig[i] ? `<span>Signature removed: <span class="mono">${esc(P.sig[i])}</span></span>` : "";
-  return `<article class="card ${cls}">
+  return `<article class="card ${cls}" data-i="${i}">
     <div class="chead">
       <span class="prob" title="P(good)${lab === -1 ? "" : ", out-of-fold"}"><b class="num">${p.toFixed(2)}</b>
         <span class="pbar"><i style="width:${p * 100}%;background:${pg ? "var(--good)" : "var(--bad)"}"></i></span></span>
-      <span class="chip ${pg ? "g" : "b"}">Predicted ${pg ? "good" : "bad"}</span>${labChip}
+      <span class="chip ${pg ? "g" : "b"}">Predicted ${pg ? "good" : "bad"}</span>${labChip}<span class="ovslot">${ovHTML(i)}</span>
     </div>
     <pre class="art">${esc(P.art[i])}</pre>
     <div class="cfoot">
       <span class="cat">${esc(sname(D.sources[P.src[i]]))} · ${cat} · ${H[i]}×${W[i]}</span>${sig}
-      <button data-i="${i}" class="fbtn" aria-expanded="false">Show metrics</button>
+      <div class="actions">
+        <button class="og" data-i="${i}" ${db ? "" : "disabled"} aria-pressed="${ovGood(i) === 1}">Mark good</button>
+        <button class="ob" data-i="${i}" ${db ? "" : "disabled"} aria-pressed="${ovGood(i) === 0}">Mark bad</button>
+        <button class="wbtn" data-i="${i}" aria-expanded="false">Why?</button>
+        <button data-i="${i}" class="fbtn" aria-expanded="false">Metrics</button>
+      </div>
+      <div class="why" hidden></div>
       <div class="feats" hidden></div>
     </div></article>`;
 }
@@ -288,7 +373,7 @@ document.getElementById("mode").addEventListener("click", e => {
 });
 ["pred", "lab", "src", "sort", "fits", "signed", "pmin", "pmax"].forEach(id =>
   document.getElementById(id).addEventListener("change", () => {
-    if (id === "lab" && val("lab") !== "any" && state.mode === "random") document.querySelector('#mode button[data-v="labelled"]').click();
+    if (id === "lab" && !["any", "O"].includes(val("lab")) && state.mode === "random") document.querySelector('#mode button[data-v="labelled"]').click();
     else render(true);
   }));
 document.getElementById("cat").addEventListener("input", () => render(true));
@@ -297,15 +382,42 @@ document.getElementById("reshuffle").addEventListener("click", () => {
 });
 document.getElementById("more").addEventListener("click", () => render(false));
 document.getElementById("grid").addEventListener("click", e => {
+  const ov = e.target.closest(".og, .ob");
+  if (ov) { if (db) setOverride(+ov.dataset.i, ov.classList.contains("og") ? 1 : 0, ov); return; }
+  const wb = e.target.closest(".wbtn");
+  if (wb) {
+    const box = wb.closest(".cfoot").querySelector(".why");
+    if (!box.innerHTML) box.innerHTML = whyHTML(+wb.dataset.i);
+    box.hidden = !box.hidden; wb.setAttribute("aria-expanded", !box.hidden); return;
+  }
   const b = e.target.closest(".fbtn"); if (!b) return;
-  const box = b.nextElementSibling, i = +b.dataset.i;
+  const box = b.closest(".cfoot").querySelector(".feats"), i = +b.dataset.i;
   if (!box.innerHTML) box.innerHTML = D.metrics.map((m, j) => {
     const v = P.f[i][j];
     return `<span>${esc(m.name)}</span><span>${v === null ? "–" : (+v).toFixed(3)}</span>`;
   }).join("");
   box.hidden = !box.hidden;
-  b.textContent = box.hidden ? "Show metrics" : "Hide metrics";
   b.setAttribute("aria-expanded", !box.hidden);
 });
 render(true);
+
+(async () => {
+  if (typeof claude === "undefined" || !claude.use) { note("Overrides can't be saved in this view. Open the page on claude.ai to override."); return; }
+  const timer = setTimeout(() => note("The override store isn't answering yet; overrides may not save."), 10000);
+  [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+  if (!db) { clearTimeout(timer); note("Overrides can't be saved in this view. Sign in to claude.ai to override."); return; }
+  me = user ? await user.id() : null;
+  let first = true;
+  db.collection("overrides").onSnapshot(async snap => {
+    clearTimeout(timer);
+    overrides.clear();
+    snap.docs.forEach(d => { const v = d.data(); if (v && (v.good === 0 || v.good === 1)) overrides.set(d.id, { good: v.good, by: v.by || null }); });
+    const ids = [...new Set([...overrides.values()].map(o => o.by).filter(Boolean))];
+    if (user && ids.length) { try { const pr = await user.profiles(ids); for (const id of ids) names[id] = (pr[id] && pr[id].name) || ""; } catch (e) {} }
+    const n = overrides.size;
+    note(`${n} override${n === 1 ? "" : "s"} saved so far. Overrides are shared and save as you click.`);
+    if (first) { first = false; document.querySelectorAll(".og, .ob").forEach(b => b.disabled = false); }
+    document.querySelectorAll("article[data-i]").forEach(c => refreshCard(+c.dataset.i));
+  }, e => { clearTimeout(timer); note(`The override store stopped responding (${e.code || "error"}). Reload to try again.`); });
+})();
 </script>

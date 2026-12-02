@@ -24,9 +24,11 @@ from artscii.data.signatures import strip_signatures
 from artscii.scrape.common import DATA_ROOT
 
 Q = DATA_ROOT / "quality"
+# Later files win. overrides.jsonl: good/bad overrides pulled from the Quality Score page
+# (rows carry their own art, since they are keyed by signature-stripped processed_v2 pieces).
 LABELS = ["claude_image_labels.jsonl", "claude_image_labels2.jsonl", "claude_image_labels3.jsonl",
           "claude_image_labels4.jsonl", "claude_image_labels5.jsonl",
-          "sahir_labels.jsonl"]
+          "sahir_labels.jsonl", "overrides.jsonl"]
 # Forward selection plus one pick per signal, dropping any metric with |rho| > 0.75 to one
 # already chosen (signature-stripped labels, CV AUC 0.856 = all 67 metrics).
 FEATURES = ["left_align_frac", "largest_comp_frac", "aspect", "blank_frac", "n_words",
@@ -59,10 +61,14 @@ def labelled(workers=12):
         for r in map(json.loads, open(f)):
             art.setdefault(r["key"], r["art"])
     labels = {}
-    for f in LABELS:  # later files win (Sahir's labels last)
-        who = "Sahir" if f.startswith("sahir") else "Claude"
+    for f in LABELS:  # later files win (Sahir's labels, then page overrides)
+        if not (Q / "labels" / f).exists():
+            continue
+        who = "Sahir" if f.startswith("sahir") else "Override" if f.startswith("overrides") else "Claude"
         for r in map(json.loads, open(Q / "labels" / f)):
             labels[r["key"]] = (int(r["good"]), who)
+            if "art" in r:
+                art[r["key"]] = r["art"]
     keys = [k for k in labels if k in art]
     with Pool(workers) as pool:
         rows = pool.map(_labelled_row, [art[k] for k in keys], chunksize=50)

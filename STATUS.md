@@ -16,6 +16,9 @@
 - [x] Quality model now 12 metrics, fit on signature-stripped labels (CV AUC 0.856):
       22,679 of 103,094 pass. Page: `artscii/data/score_viewer.py`
       https://claude.ai/artifact/KiPhBTVaBuByusGYz5HeqG
+- [x] Page: per-piece "Why?" (each metric's push in log-odds) and shared Mark good/bad
+      overrides (db collection `overrides`); fold them in with `artscii/data/overrides.py`
+      then re-run quality_score + score_viewer. Added `dwb` to signatures.txt.
 
 ```bash
 python -m artscii.scrape.wayback_chris         # -> raw/chris_com.jsonl (Wayback, 1.5 s/page)

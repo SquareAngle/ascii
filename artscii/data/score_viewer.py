@@ -36,6 +36,21 @@ EXPLAIN = {
     "h": "Number of rows. Enforces the 'tiny is bad' rule.",
     "edge_ink_frac": "How much of the bounding box's border has ink. High means the piece sits in a frame, box or table.",
 }
+# Short phrases for the "why" breakdown: what a high / low value means.
+PHRASE = {
+    "left_align_frac": ("many rows start at the left margin, like text", "rows start at varied columns"),
+    "largest_comp_frac": ("most ink is one connected shape", "the ink is split into separate pieces"),
+    "aspect": ("wide and flat", "compact, not very wide"),
+    "blank_frac": ("airy, lots of empty space", "densely filled"),
+    "n_words": ("contains several words", "few or no words"),
+    "bigram_entropy": ("varied characters", "repetitive characters"),
+    "row_len_std": ("ragged row lengths, like a paragraph", "even row lengths"),
+    "row_period": ("rows repeat in a pattern", "no repeating row pattern"),
+    "orient_entropy": ("strokes go in many directions", "strokes mostly go one way"),
+    "enclosed_blank_frac": ("outlines enclose space", "little enclosed space"),
+    "h": ("tall", "short (few rows)"),
+    "edge_ink_frac": ("ink along the border, like a frame", "little ink on the border"),
+}
 GROUP = {"left_align_frac": "text", "n_words": "text", "row_len_std": "text",
          "largest_comp_frac": "one drawing", "orient_entropy": "one drawing",
          "enclosed_blank_frac": "one drawing", "bigram_entropy": "texture", "row_period": "texture",
@@ -83,10 +98,16 @@ def main(data, n_random, seed):
         accuracy=round(float((pred == y).mean()), 3),
         precision=round(tp / max(1, pred.sum()), 3), recall=round(tp / max(1, y.sum()), 3))
     lr = m.named_steps["logisticregression"]
+    sc = m.named_steps["standardscaler"]
+    feats = np.array([[np.nan if v is None else v for v in s["features"].values()] for s in scores.values()], float)
+    model_info = dict(intercept=round(float(lr.intercept_[0]), 4),
+                      mean=[round(float(v), 5) for v in sc.mean_], scale=[round(float(v), 5) for v in sc.scale_],
+                      coef=[round(float(v), 5) for v in lr.coef_[0]],
+                      median=[round(float(v), 3) for v in np.nanmedian(feats, axis=0)])
     metrics_info = []
     for j, n in enumerate(FEATURES):
         a = roc_auc_score(y, X[:, j])
-        metrics_info.append(dict(name=n, group=GROUP[n], explain=EXPLAIN[n],
+        metrics_info.append(dict(name=n, group=GROUP[n], explain=EXPLAIN[n], phrase=PHRASE[n],
                                  auc=round(max(a, 1 - a), 3), good_when="high" if a >= 0.5 else "low",
                                  weight=round(float(lr.coef_[0][j]), 3)))
     by_source = {}
@@ -105,7 +126,7 @@ def main(data, n_random, seed):
         lab_keys.add(k)
         d = recs.get(k)
         mm = meta.get(r["key"], {})
-        pieces.append(dict(art=r["art"], p=round(float(p), 3), label=r["good"], by=r["labeller"],
+        pieces.append(dict(key=k, art=r["art"], p=round(float(p), 3), label=r["good"], by=r["labeller"],
                            source=(d or mm).get("source", ""),
                            category=(d or mm).get("category", ""),
                            sig=(d or {}).get("signature", ""), in_data=d is not None,
@@ -114,19 +135,19 @@ def main(data, n_random, seed):
     random.Random(seed).shuffle(pool)
     for k in pool[:n_random]:
         d, s = recs[k], scores[k]
-        pieces.append(dict(art=d["art"], p=s["p_good"], label=None, by="", source=d["source"],
+        pieces.append(dict(key=k, art=d["art"], p=s["p_good"], label=None, by="", source=d["source"],
                            category=d["category"], sig=d.get("signature", ""), in_data=True,
                            f=[s["features"][n] for n in FEATURES]))
     # columnar to keep the page small
     sources = sorted({p["source"] for p in pieces})
     cols = dict(
-        art=[p["art"] for p in pieces], p=[p["p"] for p in pieces],
+        key=[p["key"] for p in pieces], art=[p["art"] for p in pieces], p=[p["p"] for p in pieces],
         label=[-1 if p["label"] is None else p["label"] for p in pieces],
-        by=["S" if p["by"] == "Sahir" else "C" if p["by"] else "" for p in pieces],
+        by=[{"Sahir": "S", "Claude": "C", "Override": "O"}.get(p["by"], "") for p in pieces],
         src=[sources.index(p["source"]) for p in pieces], cat=[p["category"] for p in pieces],
         sig=[p["sig"] for p in pieces], in_data=[int(p["in_data"]) for p in pieces],
         f=[p["f"] for p in pieces])
-    payload = dict(summary=summary, metrics=metrics_info, sources=sources, pieces=cols)
+    payload = dict(summary=summary, metrics=metrics_info, model=model_info, sources=sources, pieces=cols)
     html = TEMPLATE.read_text().replace("__DATA__", json.dumps(payload).replace("<", "\\u003c"))
     out = Q / "score_viewer.html"
     out.write_text(html)
