@@ -1,7 +1,7 @@
 """Score every kept piece of a cleaned dataset with the quality model, and mark which pass.
 
 The model is a logistic regression on 12 non-redundant metrics (FEATURES), fit to all
-good/bad label files. Labelled pieces get their signatures stripped first, like the data
+good/bad label files. Labelled pieces get signatures and captions stripped first, like the data
 they score. Nothing is dropped: the output lists every kept piece with its P(good) so the
 threshold can change later without re-running anything.
 
@@ -18,6 +18,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from artscii.data.captions import strip_captions
 from artscii.data.clean import trim
 from artscii.data.quality import metrics, piece_key
 from artscii.data.signatures import strip_signatures
@@ -45,7 +46,9 @@ def model():
 
 
 def _strip(art: str) -> str:
+    """Clean a labelled piece like clean.py cleans the data: no signature, no captions."""
     lines, _ = strip_signatures(art.split("\n"), trim)
+    lines, _ = strip_captions(lines, trim) if lines else (lines, [])
     return "\n".join(lines)
 
 

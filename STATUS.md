@@ -24,6 +24,11 @@
       columns, merging parts too small to stand alone (captions) back in. 1 blank row was
       tried and rejected: it cut 11% of labelled-good drawings (lions, skeletons, maps).
       processed_v2: 110,366 kept (35,468 pieces split), 25,603 pass (was 22,676).
+- [x] `clean.py` strips captions (`captions.py`) after splitting: text rows at the top/bottom
+      edge (titles, credits, comments) separated by a blank row, or prose touching the
+      drawing; rows with more than 3 drawing characters are kept. The scorer applies the same
+      cleaning to labelled pieces. processed_v2: 101,526 kept (21,879 lost a caption; 9.7k more
+      duplicates, since the same drawing posted with different text now collapses), 22,993 pass.
 
 ```bash
 python -m artscii.scrape.wayback_chris         # -> raw/chris_com.jsonl (Wayback, 1.5 s/page)
