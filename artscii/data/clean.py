@@ -1,7 +1,7 @@
 """Turn raw scraped records into a filtered, deduplicated dataset of sketch-style art.
 
-Pipeline per raw record: normalize -> split into pieces -> trim -> strip signatures -> filter
--> dedup. Artist signatures (`jgs`, `ejm97`, `-Row`) are removed, keeping the drawing.
+Pipeline per raw record: normalize -> split into pieces -> trim -> strip signatures -> split
+collages on blank rows/columns -> filter -> dedup. Artist signatures (`jgs`, `ejm97`, `-Row`) are removed, keeping the drawing.
 Filters target the three things we don't want:
   * image conversions (dense brightness-ramp fills, e.g. `@#%8MWB` or letter soup),
   * text (prose, banners, signatures-only snippets),
@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 from artscii.data.signatures import strip_signatures
+from artscii.data.split_blank import split_blank
 from artscii.scrape.common import DATA_ROOT
 
 # Higher priority sources first: on duplicates we keep the better-labelled copy.
@@ -151,24 +152,27 @@ def main(val_frac=0.03, dump_rejected=False, out="processed"):
                 if not lines:
                     continue
                 stats["signatures_stripped"] += bool(sigs)
-                f = features(lines)
-                reason = reject_reason(f)
-                key = dedup_key(lines)
-                if reason is None and key in seen:
-                    reason = "duplicate"
-                stats[f"{source}/{reason or 'kept'}"] += 1
-                if reason:
-                    rejected.setdefault(reason, []).append(dict(
-                        art="\n".join(lines), h=f["h"], w=f["w"], source=source,
-                        category=rec["category"], title=rec["title"], reason=reason))
-                    continue
-                seen.add(key)
-                kept.append(dict(art="\n".join(lines), h=f["h"], w=f["w"], source=source,
-                                 category=rec["category"], description=description(rec),
-                                 title=rec["title"], artist=rec["artist"], url=rec["url"],
-                                 signature=" ".join(sigs),
-                                 split="val" if int(key, 16) % 1000 < val_frac * 1000
-                                 else "train"))
+                drawings = split_blank(lines, trim)
+                stats["collages_split"] += len(drawings) > 1
+                for lines in drawings:
+                    f = features(lines)
+                    reason = reject_reason(f)
+                    key = dedup_key(lines)
+                    if reason is None and key in seen:
+                        reason = "duplicate"
+                    stats[f"{source}/{reason or 'kept'}"] += 1
+                    if reason:
+                        rejected.setdefault(reason, []).append(dict(
+                            art="\n".join(lines), h=f["h"], w=f["w"], source=source,
+                            category=rec["category"], title=rec["title"], reason=reason))
+                        continue
+                    seen.add(key)
+                    kept.append(dict(art="\n".join(lines), h=f["h"], w=f["w"], source=source,
+                                     category=rec["category"], description=description(rec),
+                                     title=rec["title"], artist=rec["artist"], url=rec["url"],
+                                     signature=" ".join(sigs),
+                                     split="val" if int(key, 16) % 1000 < val_frac * 1000
+                                     else "train"))
     for split in ("train", "val"):
         with open(out_dir / f"{split}.jsonl", "w") as fh:
             for r in kept:

@@ -19,6 +19,11 @@
 - [x] Page: per-piece "Why?" (each metric's push in log-odds) and shared Mark good/bad
       overrides (db collection `overrides`); fold them in with `artscii/data/overrides.py`
       then re-run quality_score + score_viewer. Added `dwb` to signatures.txt.
+- [x] Overrides removed from the page again (it's shared as a standalone HTML file).
+- [x] `clean.py` splits collages (`split_blank.py`): cuts at 2+ blank rows or 2+ blank
+      columns, merging parts too small to stand alone (captions) back in. 1 blank row was
+      tried and rejected: it cut 11% of labelled-good drawings (lions, skeletons, maps).
+      processed_v2: 110,366 kept (35,468 pieces split), 25,603 pass (was 22,676).
 
 ```bash
 python -m artscii.scrape.wayback_chris         # -> raw/chris_com.jsonl (Wayback, 1.5 s/page)
