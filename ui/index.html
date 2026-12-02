@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>artscii</title>
+<style>
+  :root {
+    --bg: #fafaf8; --panel: #ffffff; --fg: #1b1b1b; --muted: #6b6b66; --line: #e2e2dc;
+    --canvas: #f3f3ef; --mask: #cfcfc8; --new: #1f6feb; --accent: #1f6feb; --accent-fg: #ffffff;
+    --error: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121212; --panel: #1a1a1a; --fg: #ececec; --muted: #9a9a94; --line: #2e2e2b;
+      --canvas: #181818; --mask: #3d3d39; --new: #6aa8ff; --accent: #4c8dff; --accent-fg: #0b0b0b;
+      --error: #ff8a80;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121212; --panel: #1a1a1a; --fg: #ececec; --muted: #9a9a94; --line: #2e2e2b;
+    --canvas: #181818; --mask: #3d3d39; --new: #6aa8ff; --accent: #4c8dff; --accent-fg: #0b0b0b;
+    --error: #ff8a80;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .model { text-align: left; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+           border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
+  .model b { display: block; font-size: 14px; }
+  .model span { color: var(--muted); font-size: 12.5px; }
+  .model[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px;
+                     border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+  button.go { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0;
+              background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button.go:disabled { opacity: 0.55; cursor: default; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+  .examples button { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px;
+                     border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  pre#art { margin: 0; background: var(--canvas); border-radius: 8px; padding: 8px;
+            font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; line-height: 1.0;
+            white-space: pre; overflow: hidden; color: var(--fg); }
+  .m { color: var(--mask); } .n { color: var(--new); font-weight: 700; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap;
+         color: var(--muted); font-size: 13px; }
+  .progress { flex: 1; min-width: 120px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .bar button, .bar select { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 8px;
+                             border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  details { margin-top: 14px; color: var(--muted); font-size: 13.5px; }
+  details label { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  details input[type=range] { width: 180px; }
+  .status { min-height: 1.4em; margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+  .status.error { color: var(--error); }
+  @media (max-width: 600px) { .models { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>artscii</h1>
+  <p class="sub">Describe a picture, pick a model, and watch it fill in one step at a time.</p>
+
+  <div class="models" id="models" role="group" aria-label="Model"></div>
+
+  <form id="form">
+    <input id="prompt" type="text" maxlength="200" placeholder="a cat sitting on a fence" autocomplete="off" aria-label="Prompt">
+    <button class="go" id="go" type="submit">Generate</button>
+  </form>
+  <div class="examples" id="examples"></div>
+
+  <div class="stage">
+    <pre id="art" aria-live="off"></pre>
+    <div class="bar">
+      <span id="stepLabel">ready</span>
+      <div class="progress"><i id="progress"></i></div>
+      <button id="replay" type="button" disabled>Replay</button>
+      <label>speed
+        <select id="speed">
+          <option value="80">slow</option>
+          <option value="25" selected>normal</option>
+          <option value="6">fast</option>
+          <option value="0">instant</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <p class="status" id="status" role="status"></p>
+
+  <details>
+    <summary>Settings</summary>
+    <label>Guidance <input id="guidance" type="range" min="1" max="10" step="0.5" value="5">
+      <output id="guidanceOut">5</output></label>
+    <label><input id="keepSeed" type="checkbox"> Reuse the last seed (same noise, so only the model or prompt changes)</label>
+    <p id="seedInfo"></p>
+  </details>
+</main>
+
+<script>
+const W = 64, H = 32, MASK = '▒';
+const EXAMPLES = ['a cat', 'a horse', 'an elephant', 'a butterfly', 'a lighthouse', 'a penguin', 'a castle', 'a rose'];
+const $ = id => document.getElementById(id);
+const art = $('art'), status = $('status');
+let model = null, result = null, timer = null, lastSeed = null;
+
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+// Fit the 64-column canvas to the panel width, from the font's measured character width.
+function fit() {
+  const probe = document.createElement('span');
+  probe.textContent = MASK.repeat(W); probe.style.fontSize = '100px'; probe.style.visibility = 'hidden';
+  art.appendChild(probe);
+  const perPx = probe.getBoundingClientRect().width / 100;  // width of 64 chars per px of font size
+  probe.remove();
+  const w = art.clientWidth - 16;
+  art.style.fontSize = Math.max(5, Math.min(18, w / perPx)) + 'px';
+}
+addEventListener('resize', fit);
+
+function draw(s) {  // the grid as it stood after step s (0 = all masked)
+  let out = '', run = '', cls = '';
+  const flush = () => { if (run) out += cls ? `<span class="${cls}">${esc(run)}</span>` : esc(run); run = ''; };
+  for (let k = 0; k < W * H; k++) {
+    if (k > 0 && k % W === 0) { flush(); cls = ''; out += '\n'; }
+    const at = result ? result.step.at(k) : 0;
+    const hidden = !result || at === 0 || at > s;
+    const ch = hidden ? MASK : result.text.charAt(k);
+    const c = hidden ? 'm' : (at === s && s < result.steps ? 'n' : '');
+    if (c !== cls) { flush(); cls = c; }
+    run += ch;
+  }
+  flush();
+  art.innerHTML = out;
+  const total = result ? result.steps : 1;
+  $('stepLabel').textContent = result ? `step ${s} / ${total}` : 'ready';
+  $('progress').style.width = `${(s / total) * 100}%`;
+}
+
+function play() {
+  clearTimeout(timer);
+  const delay = +$('speed').value;
+  if (delay === 0) { draw(result.steps); return; }
+  let s = 0;
+  const tick = () => { draw(++s); if (s < result.steps) timer = setTimeout(tick, delay); };
+  draw(0); timer = setTimeout(tick, delay);
+}
+
+async function generate(prompt) {
+  if (!prompt) { $('prompt').focus(); return; }
+  clearTimeout(timer);
+  $('go').disabled = true; $('replay').disabled = true;
+  status.className = 'status'; status.textContent = 'Sampling…';
+  const slow = setTimeout(() => {
+    status.textContent = 'Waking up the GPU. The first request after a quiet spell takes about a minute.';
+  }, 4000);
+  const body = { model, prompt, guidance: +$('guidance').value };
+  if ($('keepSeed').checked && lastSeed !== null) body.seed = lastSeed;
+  try {
+    const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `HTTP ${r.status}`);
+    result = await r.json();
+    lastSeed = result.seed;
+    status.textContent = `${labelOf(model)} · guidance ${body.guidance} · sampled in ${result.seconds}s`;
+    $('seedInfo').textContent = `Last seed: ${result.seed}`;
+    $('replay').disabled = false;
+    play();
+  } catch (e) {
+    status.className = 'status error';
+    status.textContent = `Couldn't generate: ${typeof e.message === 'string' ? e.message : 'request failed'}`;
+  } finally {
+    clearTimeout(slow);
+    $('go').disabled = false;
+  }
+}
+
+let MODELS = [];
+function labelOf(id) { const m = MODELS.find(m => m.id === id); return m ? m.label : id; }
+function selectModel(id) {
+  model = id;
+  document.querySelectorAll('.model').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+}
+
+async function init() {
+  fit(); draw(0);
+  EXAMPLES.forEach(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = p;
+    b.onclick = () => { $('prompt').value = p; generate(p); };
+    $('examples').appendChild(b);
+  });
+  try {
+    const r = await fetch('/api/models'); const d = await r.json();
+    MODELS = d.models;
+    MODELS.forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'model'; b.dataset.id = m.id;
+      b.innerHTML = `<b>${esc(m.label)}</b><span>${esc(m.note)}</span>`;
+      b.onclick = () => selectModel(m.id);
+      $('models').appendChild(b);
+    });
+    selectModel(d.default);
+  } catch (e) {
+    status.className = 'status error'; status.textContent = 'Could not load the model list.';
+  }
+}
+
+$('form').onsubmit = e => { e.preventDefault(); generate($('prompt').value.trim()); };
+$('replay').onclick = () => result && play();
+$('guidance').oninput = () => { $('guidanceOut').textContent = $('guidance').value; };
+init();
+</script>
+</body>
+</html>
