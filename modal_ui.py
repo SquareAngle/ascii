@@ -15,9 +15,13 @@ unmasking order, slowed down to a visible pace.
     GET  /api/models     the models the page can choose from
     POST /api/generate   {"model", "prompt", "guidance"?, "steps"?, "seed"?}
 
-The deployed URL is public: anyone with it can start the GPU container. It scales to
-zero after SCALEDOWN seconds without requests, so it costs nothing while unused.
-Stop it with `modal app stop artscii-ui`.
+The deployed URL is public. To require a shared passcode, create a Modal secret before
+deploying (the page then asks for it once and remembers it in the browser):
+    modal secret create artscii-ui ARTSCII_UI_PASSWORD=<passcode>
+    modal deploy modal_ui.py
+At most one GPU container runs (max_containers=1), and it scales to zero after SCALEDOWN
+seconds without requests, so it costs nothing while unused. Stop it with
+`modal app stop artscii-ui`.
 """
 import os
 from pathlib import Path
@@ -47,10 +51,22 @@ MODELS = {
                      note="56.3M parameters"),
 }
 DEFAULT_MODEL = "small-60k"
+UI_SECRET = os.environ.get("ARTSCII_UI_SECRET", "artscii-ui")  # holds ARTSCII_UI_PASSWORD
+
+
+def _ui_secrets():
+    """The passcode secret if it exists (then the page asks for it), else none (open)."""
+    secret = modal.Secret.from_name(UI_SECRET)
+    try:
+        secret.hydrate()
+    except modal.exception.NotFoundError:
+        return []
+    return [secret]
 SCALEDOWN = 300  # seconds without requests before the container stops
 
 
 @app.cls(image=image, gpu="A10G", volumes={"/vol": vol, "/hf": hf_vol}, memory=32768,
+         secrets=_ui_secrets(),
          scaledown_window=SCALEDOWN, max_containers=1, timeout=600)
 @modal.concurrent(max_inputs=4)
 class Server:
@@ -105,7 +121,9 @@ class Server:
     def web(self):
         import random
 
-        from fastapi import FastAPI, HTTPException
+        import hmac
+
+        from fastapi import FastAPI, Header, HTTPException
         from fastapi.responses import HTMLResponse
         from pydantic import BaseModel, Field
 
@@ -123,14 +141,18 @@ class Server:
         def index():
             return page
 
+        password = os.environ.get("ARTSCII_UI_PASSWORD", "")
+
         @api.get("/api/models")
         def models():
-            return dict(default=DEFAULT_MODEL,
+            return dict(default=DEFAULT_MODEL, passcode=bool(password),
                         models=[dict(id=k, label=m["label"], note=m["note"])
                                 for k, m in MODELS.items()])
 
         @api.post("/api/generate")
-        def generate(req: Request):
+        def generate(req: Request, x_artscii_passcode: str = Header("")):
+            if password and not hmac.compare_digest(x_artscii_passcode.encode(), password.encode()):
+                raise HTTPException(401, "wrong or missing passcode")
             if req.model not in self.models:
                 raise HTTPException(400, f"unknown model {req.model!r}")
             seed = req.seed if req.seed is not None else random.randrange(2**31)

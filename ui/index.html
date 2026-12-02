@@ -17,6 +17,7 @@
     --paper: #111110; --ink: #deddd6; --muted: #85837b; --faint: #3a3935; --rule: #2c2b28;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { background: var(--paper); }
   body { margin: 0; background: var(--paper); color: var(--ink);
          font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
@@ -120,6 +121,11 @@
            autocomplete="off" aria-label="Prompt"></label>
   <button class="btn" id="go" type="submit">[ generate ]</button>
 </form>
+<div class="row" id="passRow" hidden>
+  <span class="key">code</span>
+  <label class="prompt"><span>#</span>
+    <input id="passcode" type="password" autocomplete="off" placeholder="group passcode" aria-label="Passcode"></label>
+</div>
 <div class="row examples">
   <span class="key">try</span>
   <span id="examples"></span>
@@ -158,6 +164,10 @@ const EXAMPLES = ['a cat', 'a horse', 'an elephant', 'a butterfly', 'a lighthous
 const $ = id => document.getElementById(id);
 const art = $('art'), status = $('status');
 let model = null, result = null, timer = null, lastSeed = null, MODELS = [];
+
+// Browser storage only remembers the passcode; the page works without it.
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -216,10 +226,17 @@ async function generate(prompt) {
     status.textContent = '# waking up the gpu. the first request after a quiet spell takes about a minute.';
   }, 4000);
   const body = { model, prompt, guidance: +$('guidance').value };
+  const headers = { 'Content-Type': 'application/json' };
+  const code = $('passcode').value;
+  if (code) headers['X-Artscii-Passcode'] = code;
   if ($('keepSeed').getAttribute('aria-checked') === 'true' && lastSeed !== null) body.seed = lastSeed;
   try {
-    const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify(body) });
+    const r = await fetch('/api/generate', { method: 'POST', headers, body: JSON.stringify(body) });
+    if (r.status === 401) {
+      $('passRow').hidden = false; $('passcode').focus();
+      throw new Error(code ? 'wrong passcode' : 'enter the group passcode above');
+    }
+    if (code) store('artscii-passcode', code);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `http ${r.status}`);
     result = await r.json();
     lastSeed = result.seed;
@@ -278,6 +295,7 @@ async function init() {
   try {
     const d = await (await fetch('/api/models')).json();
     MODELS = d.models;
+    if (d.passcode) { $('passRow').hidden = false; $('passcode').value = recall('artscii-passcode'); }
     MODELS.forEach(m => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'model'; b.role = 'radio';
