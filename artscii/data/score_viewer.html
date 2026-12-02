@@ -120,7 +120,7 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
     <div>
       <div class="eyebrow">CS180 · ASCII-art diffusion · data quality</div>
       <h1>Artscii Quality Score</h1>
-      <p class="lede">A small classifier decides whether each piece in the cleaned dataset (<code>processed_v2</code>, artist signatures removed) is one coherent drawing worth training on. Below: what it looks at, how well it agrees with hand labels, and the pieces themselves.</p>
+      <p class="lede">A small classifier decides whether each piece in the cleaned dataset (<code>processed_v2</code>: artist signatures and captions removed, collages split into their separate drawings) is one coherent drawing worth training on. Below: what it looks at, how well it agrees with hand labels, and the pieces themselves.</p>
     </div>
     <div class="stats" id="stats"></div>
   </header>
@@ -135,7 +135,7 @@ pre.art { margin: 0; padding: 10px 12px; background: var(--sunk); font-family: v
       <tbody id="mtable"></tbody>
     </table></div>
     <p class="note">* The weight points the opposite way from the metric on its own. That happens when metrics overlap: for example, once the model knows a piece's width-to-height ratio, extra height alone pushes slightly toward bad.</p>
-    <p class="note">How "good" was defined: one coherent, recognisable drawing dominating the piece. A short caption or signature is fine; text, banners, collages, image-conversion fills, frames and tiny pieces (under about 5 rows) are bad. Labels were made by eye from rendered images.</p>
+    <p class="note">How "good" was defined: one coherent, recognisable drawing dominating the piece. Text, banners, collages, image-conversion fills, frames and tiny pieces (under about 5 rows) are bad. Labels were made by eye from rendered images, before captions and signatures were removed (a short caption didn't make a piece bad); the labelled pieces are cleaned the same way as the dataset before the classifier is fit.</p>
   </section>
 
   <section class="section">
