@@ -1,0 +1,23 @@
+# Text-conditioned base model on artscii_v2 (64x32 canvas). Runs differ only in data and
+# schedule, passed as overrides (data_dir must be an override: modal_train.py sets it).
+#   pretrain:  data_dir=/vol/data/v2_all,  schedule=wsd, decay_steps=0, max_steps=50000
+#   decays:    init_from=/vol/ckpt/<pretrain>/ckpt_050000.pt, max_steps=60000, decay_steps=10000
+#   run B:     data_dir=/vol/data/v2_good, schedule=cosine, max_steps=60000
+# Every run also reports val loss on the other v2 val set (extra_val), so all are comparable.
+name: cond_base_v2
+size: base
+canvas_h: 32
+canvas_w: 64
+batch_size: 64
+lr: 3.0e-4
+warmup: 1000
+max_steps: 60000
+eval_every: 1000
+sample_every: 2500
+sample_temperature: 1.0
+captions: /vol/captions/v2/captions_v2.jsonl
+min_confidence: 0.5  # as in the earlier conditional runs
+cond_drop: 0.1
+guidance: 2.0
+save_best: true
+wandb_project: ascii

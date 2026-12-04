@@ -16,6 +16,7 @@ import html
 import json
 import math
 import os
+import shutil
 import time
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -54,6 +55,11 @@ class Config:
     weight_decay: float = 0.05
     warmup: int = 1000
     max_steps: int = 50_000
+    # LR schedule after warmup. cosine: decays to 0 at max_steps. wsd (warmup-stable-decay):
+    # constant at lr, then linear to 0 over the last decay_steps (0 = never decays), so a
+    # constant-LR run can be branched into decays of any length (see init_from).
+    schedule: str = "cosine"
+    decay_steps: int = 0
     ema_decay: float = 0.999
     flip_p: float = 0.5
     shift_p: float = 0.5
@@ -67,6 +73,12 @@ class Config:
     num_workers: int = 6
     seed: int = 0
     resume: bool = False  # continue from this run's ckpt.pt (model, EMA, optimizer, step)
+    # Start a new run from another run's checkpoint (model, EMA, optimizer and step), e.g.
+    # a decay branched from a constant-LR run. Ignored once this run has its own ckpt.pt.
+    init_from: str = ""
+    keep_ckpts: str = ""  # steps also kept as ckpt_<step>.pt (for branching), "," or ";"
+    save_best: bool = False  # keep the lowest-val_loss weights as ckpt_best.pt
+    extra_val: str = ""  # "name=path.jsonl,...": more val sets, logged as val_loss_<name>
     # Text conditioning (off while `captions` is empty)
     captions: str = ""  # caption jsonl; pieces without a usable caption get the null condition
     min_confidence: float = 0.0  # drop captions below this confidence (Claude captioner only)
@@ -97,6 +109,12 @@ def load_config(path, overrides) -> Config:
 def lr_at(step, cfg):
     if step < cfg.warmup:
         return cfg.lr * step / cfg.warmup
+    if cfg.schedule == "wsd":
+        start = cfg.max_steps - cfg.decay_steps
+        if cfg.decay_steps <= 0 or step < start:
+            return cfg.lr
+        return cfg.lr * max(0.0, (cfg.max_steps - step) / cfg.decay_steps)
+    assert cfg.schedule == "cosine", f"unknown schedule {cfg.schedule!r}"
     progress = (step - cfg.warmup) / max(1, cfg.max_steps - cfg.warmup)
     return cfg.lr * 0.5 * (1 + math.cos(math.pi * progress))
 
@@ -160,6 +178,11 @@ def main(cfg: Config):
                               collate_fn=collate, num_workers=cfg.num_workers,
                               persistent_workers=True)
     val_loader = DataLoader(val_set, 256, collate_fn=collate, num_workers=2)
+    extra_loaders = {}
+    for item in filter(None, (x.strip() for x in cfg.extra_val.split(","))):
+        name, path = item.split("=", 1)
+        extra_loaders[name] = DataLoader(AsciiArtDataset(path, H, W, captions=captions), 256,
+                                         collate_fn=collate, num_workers=2)
 
     d_text = encoder.dim if encoder is not None else None
     model = MaskPredictor(VOCAB_SIZE, H, W, cfg.size, cfg.dropout, cfg.grad_ckpt,
@@ -168,14 +191,20 @@ def main(cfg: Config):
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, betas=(0.9, 0.98),
                             weight_decay=cfg.weight_decay)
     scaler = torch.amp.GradScaler()
-    step = 0
-    if cfg.resume and ckpt_path.exists():
-        ckpt = torch.load(ckpt_path, map_location=device)
+    step, best = 0, float("inf")
+    start = ckpt_path if cfg.resume and ckpt_path.exists() else cfg.init_from or None
+    if start:
+        ckpt = torch.load(start, map_location=device)
+        assert ckpt.get("d_text") == d_text, "checkpoint and config disagree on conditioning"
         model.load_state_dict(ckpt["model"])
         ema.module.load_state_dict(ckpt["ema"])
         opt.load_state_dict(ckpt["opt"])
         step = ckpt["step"]
-        print(f"resumed from step {step}", flush=True)
+        if start == ckpt_path:
+            best = ckpt.get("best_val", best)
+        print(f"{'resumed' if start == ckpt_path else 'initialised from ' + str(start)} "
+              f"at step {step}", flush=True)
+    keep = {int(x) for x in cfg.keep_ckpts.replace(";", ",").split(",") if x.strip()}
     print(f"{cfg.name}: {model.num_params() / 1e6:.1f}M params, "
           f"{len(train_set)} train / {len(val_set)} val pieces, canvas {W}x{H}", flush=True)
     if encoder is not None:
@@ -214,12 +243,20 @@ def main(cfg: Config):
                 t0 = time.time()
                 if step % cfg.eval_every == 0:
                     rec.update(evaluate(ema.module, val_loader, device, encoder))
+                    for name, loader in extra_loaders.items():
+                        rec.update({f"{k}_{name}": v for k, v in
+                                    evaluate(ema.module, loader, device, encoder).items()})
+                    if cfg.save_best and rec["val_loss"] < best:
+                        best = rec["val_loss"]
+                        torch.save(dict(model=model.state_dict(), ema=ema.module.state_dict(),
+                                        step=step, config=asdict(cfg), d_text=d_text,
+                                        val_loss=best), ckpt_path.with_name("ckpt_best.pt"))
                 log.write(json.dumps(rec) + "\n")
                 log.flush()
                 print(rec, flush=True)
                 if wb:
                     wb.log({k: v for k, v in rec.items() if k != "step"}, step=step)
-            if step % cfg.sample_every == 0 or step == cfg.max_steps:
+            if step % cfg.sample_every == 0 or step == cfg.max_steps or step in keep:
                 ema.module.eval()
                 grids = sample(ema.module, len(SAMPLE_PROMPTS) if sample_cond else 16, H * W,
                                cfg.sample_steps, cfg.remask, cfg.sample_temperature,
@@ -232,8 +269,10 @@ def main(cfg: Config):
                     import wandb
                     wb.log({"samples": wandb.Html(f"<pre>{html.escape(text)}</pre>")}, step=step)
                 torch.save(dict(model=model.state_dict(), ema=ema.module.state_dict(),
-                                opt=opt.state_dict(), step=step, config=asdict(cfg), d_text=d_text),
-                           ckpt_path)
+                                opt=opt.state_dict(), step=step, config=asdict(cfg), d_text=d_text,
+                                best_val=best), ckpt_path)
+                if step in keep:
+                    shutil.copyfile(ckpt_path, ckpt_path.with_name(f"ckpt_{step:06d}.pt"))
             if step >= cfg.max_steps:
                 break
     if wb:

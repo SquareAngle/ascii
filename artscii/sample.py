@@ -19,7 +19,9 @@ from artscii.model.transformer import MaskPredictor
 
 
 def load_model(run_dir, device="cuda"):
-    ckpt = torch.load(Path(run_dir) / "ckpt.pt", map_location=device)
+    """EMA weights of a run directory's ckpt.pt, or of a checkpoint file (ckpt_best.pt)."""
+    path = Path(run_dir)
+    ckpt = torch.load(path if path.is_file() else path / "ckpt.pt", map_location=device)
     cfg = ckpt["config"]
     model = MaskPredictor(VOCAB_SIZE, cfg["canvas_h"], cfg["canvas_w"], cfg["size"],
                           d_text=ckpt.get("d_text")).to(device)
