@@ -6,10 +6,19 @@ of the piece's ink that falls outside the window. ASCII art can't be rescaled (e
 character is a glyph, not a pixel), so cropping is only worth it when `loss` is tiny:
 stray marks, long rules, leftover text.
 
-    # crops + a review page (a sample of each loss band, original and crop side by side)
-    python scripts/crop_v2.py crops --data <v2prep dir>/v2_all --captions captions_v2.jsonl \\
-        --out <dir>
-Writes <dir>/crops.jsonl (every candidate, with loss) and <dir>/crop_review.html.
+    # 1. crops + a review page (a sample of each loss band, original and crop side by side)
+    python scripts/crop_v2.py crops --data <v2prep>/v2_all --captions captions_v2.jsonl --out <dir>
+    # 2. data dirs with the crops added (train only; val stays as it was), the crops'
+    #    carried-over captions, and the crops that still need one
+    python scripts/crop_v2.py build --v2prep <v2prep> --crops <dir>/crops.jsonl \\
+        --captions captions_v2.jsonl --max-loss 0.03 --out <dir>
+    # 3. caption <dir>/caption_input (todo_keys.jsonl) with claude_batch.py, then
+    python scripts/crop_v2.py merge --captions captions_v2.jsonl --out <dir> --new claude_crops.jsonl
+
+Crops come from the original's split. Val is left unchanged so val losses stay comparable
+with runs on v2_all / v2_good, and crops of val pieces are dropped rather than put in train
+(their originals are in val). A crop keeps its original's p_good, and its original's
+caption when it has a usable one (at most 3% of the ink is gone).
 """
 import argparse
 import hashlib
@@ -120,8 +129,86 @@ Red characters are what the crop removes. Look for crops that cut off part of th
 </html>""")
 
 
+def read(path):
+    return [json.loads(l) for l in open(path)]
+
+
+def write(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + "\n")
+
+
+def usable(row):
+    return not row.get("failed") and not row.get("unclear")
+
+
+def build(args):
+    out, v2 = Path(args.out), Path(args.v2prep)
+    caps = {r["key"]: r for r in read(args.captions)}
+    existing = {r["key"] for name in ("v2_all", "v2_good") for s in ("train", "val")
+                for r in read(v2 / name / f"{s}.jsonl")}
+    crops, seen, skipped = [], set(), {"val": 0, "duplicate": 0}
+    for c in read(args.crops):
+        if c["loss"] > args.max_loss:
+            continue
+        if c["split"] != "train":
+            skipped["val"] += 1
+            continue
+        if c["key"] in existing or c["key"] in seen:
+            skipped["duplicate"] += 1
+            continue
+        seen.add(c["key"])
+        crops.append(c)
+    for name, src, keep in (("v2c_all", "v2_all", lambda c: True),
+                            ("v2c_good", "v2_good", lambda c: c["p_good"] >= 0.5)):
+        add = [c for c in crops if keep(c)]
+        write(out / name / "train.jsonl", read(v2 / src / "train.jsonl") + add)
+        write(out / name / "val.jsonl", read(v2 / src / "val.jsonl"))
+        print(f"{name}: {src} train + {len(add)} crops; val unchanged")
+    carried, todo = [], []
+    for c in crops:
+        o = caps.get(c["cropped_from"])
+        if o and usable(o):
+            row = dict(o, key=c["key"], h=c["h"], w=c["w"], carried_from=c["cropped_from"])
+            row.pop("reasoning", None)
+            carried.append(row)
+        else:
+            todo.append(c)
+    write(out / "carried.jsonl", carried)
+    write(out / "caption_input" / "train.jsonl", todo)
+    write(out / "caption_input" / "val.jsonl", [])
+    write(out / "todo_keys.jsonl", [dict(key=c["key"]) for c in todo])
+    print(f"{len(crops)} crops kept (skipped {skipped}); {len(carried)} reuse their original's "
+          f"caption, {len(todo)} to caption")
+
+
+def merge(args):
+    out = Path(args.out)
+    rows = {r["key"]: r for r in read(args.captions)}
+    n0 = len(rows)
+    for path in (out / "carried.jsonl", Path(args.new)):
+        for r in read(path):
+            rows[r["key"]] = r
+    write(out / "captions_v2c.jsonl", rows.values())
+    print(f"captions_v2c.jsonl: {len(rows)} rows ({len(rows) - n0} for crops)")
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--v2prep", required=True)
+    b.add_argument("--crops", required=True)
+    b.add_argument("--captions", required=True)
+    b.add_argument("--out", required=True)
+    b.add_argument("--max-loss", type=float, default=0.03)
+    m = sub.add_parser("merge")
+    m.add_argument("--captions", required=True)
+    m.add_argument("--out", required=True)
+    m.add_argument("--new", required=True)
+    ap = sub.add_parser("crops")
     ap.add_argument("--data", required=True, help="dir with train.jsonl and val.jsonl")
     ap.add_argument("--captions", required=True)
     ap.add_argument("--out", required=True)
@@ -130,8 +217,11 @@ def main():
     ap.add_argument("--max-loss", type=float, default=0.10, help="keep candidates up to this")
     ap.add_argument("--n", type=int, default=150, help="review samples per band")
     ap.add_argument("--seed", type=int, default=0)
-    args = ap.parse_args()
+    args = parser.parse_args()
+    {"crops": crops_cmd, "build": build, "merge": merge}[args.cmd](args)
 
+
+def crops_cmd(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     originals = {}
