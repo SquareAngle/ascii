@@ -33,10 +33,15 @@
 
   h1 { margin: 0; font: inherit; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .theme { flex: none; color: var(--muted); white-space: nowrap; }
-  .theme span { color: var(--muted); }
+  .theme { flex: none; display: flex; gap: 2ch; align-items: flex-start; }
+  .theme span { display: inline-block; white-space: pre; line-height: 1.15; text-align: left;
+                color: var(--faint); }
   .theme span.on { color: var(--ink); }
-  .theme:hover span:not(.on) { color: var(--ink); text-decoration: underline; }
+  .theme:hover span:not(.on) { color: var(--muted); }
+  @media (max-width: 440px) {  /* no room beside the title: put the toggle above it, on the right */
+    .top { flex-direction: column-reverse; align-items: stretch; gap: 6px; }
+    .theme { align-self: flex-end; }
+  }
   .logo { margin: 0 0 4px; line-height: 1.3; white-space: pre; font-size: 14px; }
   .tagline { color: var(--muted); margin: 6px 0 26px; }
 
@@ -122,8 +127,12 @@
  / _` | '__| __/ __|/ __| | |
 | (_| | |  | |_\__ \ (__| | |
  \__,_|_|   \__|___/\___|_|_|</pre></h1>
-<button class="theme" id="theme" type="button" aria-label="Switch between light and dark mode">
-  <span data-t="light">light</span> / <span data-t="dark">dark</span></button>
+<button class="theme" id="theme" type="button" aria-label="Dark mode" title="switch light / dark">
+<span data-t="light" aria-hidden="true"> \ | /
+-- O --
+ / | \</span><span data-t="dark" aria-hidden="true">  .-''
+ (  (
+  '-..</span></button>
 </div>
 <p class="tagline">type anything and generate ascii art!</p>
 
