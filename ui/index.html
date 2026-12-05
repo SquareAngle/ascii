@@ -96,7 +96,12 @@
                                                      margin-top: -5px; border-radius: 50%; background: var(--ink); }
   .setting input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--ink); }
   .setting output { color: var(--ink); min-width: 4ch; }
-  .toggle[aria-checked="true"] { color: var(--ink); }
+  .seed { flex: none; width: 16ch; }
+  .seed input { appearance: textfield; -moz-appearance: textfield; }
+  .seed input::-webkit-inner-spin-button, .seed input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  #useLast { color: var(--muted); }
+  #useLast:hover:not(:disabled) { color: var(--ink); text-decoration: underline; }
+  #useLast:disabled { color: var(--faint); cursor: default; }
 </style>
 </head>
 <body>
@@ -151,9 +156,12 @@
   <div class="setting">guidance
     <input id="guidance" type="range" min="1" max="10" step="0.5" value="5" aria-label="Guidance">
     <output id="guidanceOut">5.0</output></div>
-  <div class="setting"><button class="toggle" id="keepSeed" type="button" role="checkbox"
-       aria-checked="false">[ ] reuse last seed</button>
-    <span id="seedInfo"></span></div>
+  <div class="setting">seed
+    <label class="prompt seed"><span>#</span>
+      <input id="seed" type="number" inputmode="numeric" min="0" max="4294967295" step="1"
+             placeholder="random" aria-label="Seed (blank for random)"></label>
+    <button id="useLast" type="button" disabled>[ use last ]</button>
+    <span id="seedInfo">blank = a new random seed each time</span></div>
 </details>
 </main>
 
@@ -219,6 +227,12 @@ function play() {
 
 async function generate(prompt) {
   if (!prompt) { $('prompt').focus(); return; }
+  const seedText = $('seed').value.trim(), seed = seedText === '' ? null : Number(seedText);
+  if (seed !== null && (!Number.isInteger(seed) || seed < 0 || seed > 4294967295)) {
+    status.className = 'status error';
+    status.textContent = '! seed must be a whole number from 0 to 4294967295';
+    $('seed').focus(); return;
+  }
   clearTimeout(timer);
   $('go').disabled = true; $('replay').disabled = true;
   status.className = 'status'; status.textContent = '# sampling...';
@@ -226,10 +240,10 @@ async function generate(prompt) {
     status.textContent = '# waking up the gpu. the first request after a quiet spell takes about a minute.';
   }, 4000);
   const body = { model, prompt, guidance: +$('guidance').value };
+  if (seed !== null) body.seed = seed;
   const headers = { 'Content-Type': 'application/json' };
   const code = $('passcode').value;
   if (code) headers['X-Artscii-Passcode'] = code;
-  if ($('keepSeed').getAttribute('aria-checked') === 'true' && lastSeed !== null) body.seed = lastSeed;
   try {
     const r = await fetch('/api/generate', { method: 'POST', headers, body: JSON.stringify(body) });
     if (r.status === 401) {
@@ -242,6 +256,7 @@ async function generate(prompt) {
     lastSeed = result.seed;
     status.textContent = `# ${labelOf(model)} · guidance ${body.guidance} · seed ${result.seed} · ${result.seconds}s`;
     $('seedInfo').textContent = `last: ${result.seed}`;
+    $('useLast').disabled = false;
     $('replay').disabled = false;
     play();
   } catch (e) {
@@ -312,11 +327,7 @@ async function init() {
 $('form').onsubmit = e => { e.preventDefault(); generate($('prompt').value.trim()); };
 $('replay').onclick = () => result && play();
 $('guidance').oninput = () => { $('guidanceOut').textContent = (+$('guidance').value).toFixed(1); };
-$('keepSeed').onclick = e => {
-  const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
-  e.currentTarget.setAttribute('aria-checked', String(on));
-  e.currentTarget.textContent = `[${on ? 'x' : ' '}] reuse last seed`;
-};
+$('useLast').onclick = () => { if (lastSeed !== null) $('seed').value = lastSeed; };
 init();
 </script>
 </body>

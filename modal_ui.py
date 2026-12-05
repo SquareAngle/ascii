@@ -135,7 +135,7 @@ class Server:
             prompt: str = Field(min_length=1, max_length=200)
             guidance: float = Field(5.0, ge=0, le=20)
             steps: int = Field(128, ge=16, le=512)
-            seed: int | None = None
+            seed: int | None = Field(None, ge=0, le=2**32 - 1)  # None: a random seed
 
         @api.get("/", response_class=HTMLResponse)
         def index():
