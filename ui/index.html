@@ -47,7 +47,10 @@
 
   .row { display: flex; gap: 14px; align-items: baseline; margin-bottom: 14px; }
   .key { color: var(--muted); width: 6ch; flex: none; }
-  .models { display: flex; flex-wrap: wrap; gap: 2px 22px; flex: 1; min-width: 0; }
+  .models { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  .group { display: flex; gap: 2ch; }
+  .group .tag { color: var(--faint); width: 2ch; flex: none; }
+  .group .opts { display: flex; flex-wrap: wrap; gap: 2px 22px; flex: 1; min-width: 0; }
   #examples { flex: 1; min-width: 0; }
   .model { white-space: nowrap; color: var(--muted); }
   .model[aria-checked="true"] { color: var(--ink); }
@@ -334,12 +337,25 @@ async function init() {
     const d = await (await fetch('/api/models')).json();
     MODELS = d.models;
     if (d.passcode) { $('passRow').hidden = false; $('passcode').value = recall('artscii-passcode'); }
+    const groups = {};  // one line per training-data group, in the order the API lists them
     MODELS.forEach(m => {
+      const g = m.group || '';
+      if (!groups[g]) {
+        const row = document.createElement('div'); row.className = 'group';
+        if (g) {
+          const t = document.createElement('span'); t.className = 'tag'; t.textContent = g;
+          t.title = g === 'v1' ? 'trained on the original data' : `trained on ${g} data`;
+          row.appendChild(t);
+        }
+        groups[g] = document.createElement('div'); groups[g].className = 'opts';
+        row.appendChild(groups[g]);
+        $('models').appendChild(row);
+      }
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'model'; b.role = 'radio';
       b.dataset.id = m.id; b.dataset.label = m.label.toLowerCase();
       b.onclick = () => selectModel(m.id);
-      $('models').appendChild(b);
+      groups[g].appendChild(b);
     });
     selectModel(d.default);
   } catch (e) {

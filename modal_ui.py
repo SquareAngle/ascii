@@ -3,10 +3,10 @@ piece fill in step by step.
 
     modal serve modal_ui.py     # temporary URL, reloads on edits, stops with Ctrl-C
     modal deploy modal_ui.py    # stable URL, scales to zero when idle
-    modal run modal_ui.py --prompt "a horse"   # no web endpoint: sample all three models
+    modal run modal_ui.py --prompt "a horse"   # no web endpoint: sample every model
 
 The page (ui/index.html) and its API are served by one GPU container that loads all
-three checkpoints and the shared FLAN-T5 encoder once, at startup (the first request
+checkpoints in MODELS and the shared FLAN-T5 encoder once, at startup (the first request
 after an idle period waits for this, roughly a minute). The API samples the whole
 piece in one go and returns the final grid plus the step at which each cell was
 committed; the page replays those steps, so what you watch is the model's real
@@ -41,16 +41,28 @@ image = (
     .add_local_file(Path(__file__).parent / "ui" / "index.html", "/root/ui/index.html")
 )
 
-# id shown to the page -> run name on the volume, plus a label and a one-line note.
+# id shown to the page -> run name on the volume, the group it is listed under (the data
+# it was trained on), a label and a one-line note. The page lists models in this order.
 MODELS = {
-    "small-30k": dict(run="cond_small_v1", label="Small · 30k steps",
-                      note="22.9M parameters, the first run"),
-    "small-60k": dict(run="cond_small_60k", label="Small · 60k steps",
-                      note="22.9M parameters, trained twice as long"),
-    "base-30k": dict(run="cond_base_30k", label="Base · 30k steps",
-                     note="56.3M parameters"),
+    "v2-decay-good": dict(run="v2_base_decay_good", group="v2", label="base · good decay",
+                          note="56.3M parameters. 50k steps on all v2 data, then a 10k-step "
+                               "decay on the good pieces. the best on good art."),
+    "v2-decay-all": dict(run="v2_base_decay_all", group="v2", label="base · all decay",
+                         note="56.3M parameters. 50k steps on all v2 data, then a 10k-step "
+                              "decay on all of it (the control)."),
+    "v2-good-only": dict(run="v2_base_B60k", group="v2", label="base · good only",
+                         note="56.3M parameters. 60k steps on the good v2 pieces only."),
+    "v2-no-decay": dict(run="v2_base_pre50k", group="v2", label="base · no decay",
+                        note="56.3M parameters. 50k steps on all v2 data at a flat learning "
+                             "rate, before any decay."),
+    "small-30k": dict(run="cond_small_v1", group="v1", label="small · 30k steps",
+                      note="22.9M parameters, original data. the first run."),
+    "small-60k": dict(run="cond_small_60k", group="v1", label="small · 60k steps",
+                      note="22.9M parameters, original data, trained twice as long."),
+    "base-30k": dict(run="cond_base_30k", group="v1", label="base · 30k steps",
+                     note="56.3M parameters, original data."),
 }
-DEFAULT_MODEL = "small-60k"
+DEFAULT_MODEL = "v2-decay-good"
 UI_SECRET = os.environ.get("ARTSCII_UI_SECRET", "artscii-ui")  # holds ARTSCII_UI_PASSWORD
 
 
@@ -146,7 +158,7 @@ class Server:
         @api.get("/api/models")
         def models():
             return dict(default=DEFAULT_MODEL, passcode=bool(password),
-                        models=[dict(id=k, label=m["label"], note=m["note"])
+                        models=[dict(id=k, group=m["group"], label=m["label"], note=m["note"])
                                 for k, m in MODELS.items()])
 
         @api.post("/api/generate")
