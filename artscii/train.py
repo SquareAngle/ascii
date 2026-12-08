@@ -78,7 +78,7 @@ class Config:
     init_from: str = ""
     keep_ckpts: str = ""  # steps also kept as ckpt_<step>.pt (for branching), "," or ";"
     save_best: bool = False  # keep the lowest-val_loss weights as ckpt_best.pt
-    extra_val: str = ""  # "name=path.jsonl,...": more val sets, logged as val_loss_<name>
+    extra_val: str = ""  # "name=path.jsonl,..." (or ";"): more val sets, logged as val_loss_<name>
     # Text conditioning (off while `captions` is empty)
     captions: str = ""  # caption jsonl; pieces without a usable caption get the null condition
     min_confidence: float = 0.0  # drop captions below this confidence (Claude captioner only)
@@ -179,7 +179,7 @@ def main(cfg: Config):
                               persistent_workers=True)
     val_loader = DataLoader(val_set, 256, collate_fn=collate, num_workers=2)
     extra_loaders = {}
-    for item in filter(None, (x.strip() for x in cfg.extra_val.split(","))):
+    for item in filter(None, (x.strip() for x in cfg.extra_val.replace(";", ",").split(","))):
         name, path = item.split("=", 1)
         extra_loaders[name] = DataLoader(AsciiArtDataset(path, H, W, captions=captions), 256,
                                          collate_fn=collate, num_workers=2)
