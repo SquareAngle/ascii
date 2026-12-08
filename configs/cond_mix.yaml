@@ -1,0 +1,26 @@
+# Text-conditioned models on the pretraining mix (hand-drawn v2 + crops, 68%, and converted
+# sketches tagged "sketch: ", 32%; scripts/prep_mix.py). Pretrain from scratch at a flat LR,
+# then branch 10k-step decays. Size, data and schedule are overrides (data_dir must be one).
+#   pretrain:  size=large, data_dir=/vol/data/mix_v1/mix, schedule=wsd, decay_steps=0,
+#              max_steps=80000, keep_ckpts=40000;60000;80000
+#   decays:    init_from=/vol/ckpt/<pretrain>/ckpt_080000.pt, max_steps=90000, decay_steps=10000,
+#              data_dir=/vol/data/v2c_good (hand-drawn good) or /vol/data/mix_v1/mix (control)
+# Every run reports val loss on hand-drawn v2_all val (val.jsonl of mix / via extra_val),
+# hand-drawn good val, and converted val, so all runs compare with each other and with v2.
+name: cond_mix
+size: large
+canvas_h: 32
+canvas_w: 64
+batch_size: 64
+lr: 3.0e-4
+warmup: 1000
+max_steps: 80000
+eval_every: 1000
+sample_every: 2500
+sample_temperature: 1.0
+captions: /vol/captions/mix/captions_mix.jsonl
+min_confidence: 0.5
+cond_drop: 0.1
+guidance: 2.0
+save_best: true
+wandb_project: ascii
