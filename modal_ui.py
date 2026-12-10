@@ -44,6 +44,25 @@ image = (
 # id shown to the page -> run name on the volume, the group it is listed under (the data
 # it was trained on), a label and a one-line note. The page lists models in this order.
 MODELS = {
+    "mix-large-decay-good": dict(run="mix_large_decay_good", group="mix", label="large · good decay",
+                                 note="118.1M parameters. 80k steps on the mix (cropped art + "
+                                      "sketches), then a 10k-step decay on the good pieces. the "
+                                      "best on good art."),
+    "mix-large-decay-mix": dict(run="mix_large_decay_mix", group="mix", label="large · mix decay",
+                                note="118.1M parameters. 80k steps on the mix, then a 10k-step "
+                                     "decay on the mix. the best all-rounder, sketches included."),
+    "mix-large-no-decay": dict(run="mix_large_pre80k", group="mix", label="large · no decay",
+                               note="118.1M parameters. 80k steps on the mix at a flat learning "
+                                    "rate, before any decay."),
+    "mix-base-decay-good": dict(run="mix_base_decay_good", group="mix", label="base · good decay",
+                                note="56.3M parameters. 50k steps on the mix, then a 10k-step "
+                                     "decay on the good pieces."),
+    "mix-base-decay-mix": dict(run="mix_base_decay_mix", group="mix", label="base · mix decay",
+                               note="56.3M parameters. 50k steps on the mix, then a 10k-step "
+                                    "decay on the mix."),
+    "mix-base-no-decay": dict(run="mix_base_pre50k", group="mix", label="base · no decay",
+                              note="56.3M parameters. 50k steps on the mix at a flat learning "
+                                   "rate, before any decay."),
     "v2-decay-good": dict(run="v2_base_decay_good", group="v2", label="base · good decay",
                           note="56.3M parameters. 50k steps on all v2 data, then a 10k-step "
                                "decay on the good pieces. the best on good art."),
