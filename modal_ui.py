@@ -5,7 +5,7 @@ piece fill in step by step.
     modal deploy modal_ui.py    # stable URL, scales to zero when idle
     modal run modal_ui.py --prompt "a horse"   # no web endpoint: sample every model
 
-The page (ui/index.html) and its API are served by one GPU container that loads all
+The generator, blog (ui/blog/) and API are served by one GPU container that loads all
 checkpoints in MODELS and the shared FLAN-T5 encoder once, at startup (the first request
 after an idle period waits for this, roughly a minute). The API samples the whole
 piece in one go and returns the final grid plus the step at which each cell was
@@ -38,7 +38,7 @@ image = (
                  "fastapi[standard]==0.115.12")
     .env({"HF_HOME": "/hf"})
     .add_local_python_source("artscii")
-    .add_local_file(Path(__file__).parent / "ui" / "index.html", "/root/ui/index.html")
+    .add_local_dir(Path(__file__).parent / "ui", "/root/ui")
 )
 
 # id shown to the page -> run name on the volume, the group it is listed under (the data
@@ -156,11 +156,10 @@ class Server:
         import hmac
 
         from fastapi import FastAPI, Header, HTTPException
-        from fastapi.responses import HTMLResponse
+        from fastapi.staticfiles import StaticFiles
         from pydantic import BaseModel, Field
 
         api = FastAPI(title="artscii")
-        page = Path("/root/ui/index.html").read_text()
 
         class Request(BaseModel):
             model: str = DEFAULT_MODEL
@@ -168,10 +167,6 @@ class Server:
             guidance: float = Field(5.0, ge=0, le=20)
             steps: int = Field(128, ge=16, le=512)
             seed: int | None = Field(None, ge=0, le=2**32 - 1)  # None: a random seed
-
-        @api.get("/", response_class=HTMLResponse)
-        def index():
-            return page
 
         password = os.environ.get("ARTSCII_UI_PASSWORD", "")
 
@@ -190,6 +185,8 @@ class Server:
             seed = req.seed if req.seed is not None else random.randrange(2**31)
             return self._generate(req.model, req.prompt.strip(), req.guidance, req.steps, seed)
 
+        # Register static routes last so API requests keep their handlers.
+        api.mount("/", StaticFiles(directory="/root/ui", html=True), name="ui")
         return api
 
 

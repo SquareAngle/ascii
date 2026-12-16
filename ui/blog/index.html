@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text-to-ASCII sketch generation with masked diffusion | artscii</title>
+<meta name="description" content="How we trained a model to draw ASCII sketches from text prompts, from cleaning up old Usenet posts to filling in a grid one character at a time.">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="blog.css">
+<script src="/theme.js"></script>
+<script defer src="blog.js"></script>
+</head>
+<body>
+<main id="top">
+<header class="top">
+<a href="/" aria-label="artscii home"><pre class="logo" role="img" aria-label="artscii">            _            _ _
+  __ _ _ __| |_ ___  ___(_|_)
+ / _` | '__| __/ __|/ __| | |
+| (_| | |  | |_\__ \ (__| | |
+ \__,_|_|   \__|___/\___|_|_|</pre></a>
+<nav class="tabs" aria-label="Main">
+  <a href="/">generator</a>
+  <a href="/blog/" aria-current="page">blog</a>
+</nav>
+<button class="theme" id="theme" type="button" aria-label="Dark mode" title="switch light / dark">
+<span data-t="light" aria-hidden="true"> \ | /
+-- O --
+ / | \</span><span data-t="dark" aria-hidden="true">  .-''
+ (  (
+  '-..</span></button>
+</header>
+<article>
+<header class="hero">
+  <div>
+    <h1>Text-to-ASCII sketches with masked diffusion</h1>
+    <p class="byline">Tanmayi Dasari, Aditya Dawar,<br>Kavish Kondap and Sahir Tandon</p>
+    <a class="try" href="/">[ try the model ]</a>
+  </div>
+  <figure class="gallery" id="examples" aria-label="Generated sketches">
+    <div aria-live="polite">
+      <div class="sample butterfly">
+        <pre role="img" aria-label="ASCII sketch of a butterfly"> .~".    .~~.
+/o o \^V/ o o\
+{='-&lt; () &gt;-'=}
+{o -&lt;/||\&gt;o o}
+ `{o&lt; || &gt;o}'
+   `&gt;/''\&lt;`</pre>
+        <span>“a butterfly”</span>
+      </div>
+    </div>
+    <figcaption>
+      <button type="button" aria-label="Previous sketch">[ &lt; ]</button>
+      <span>1 / 7</span>
+      <button type="button" aria-label="Next sketch">[ &gt; ]</button>
+    </figcaption>
+  </figure>
+</header>
+<nav class="contents" aria-label="In this post">
+  <a href="#intro">intro</a>
+  <a href="#data">data</a>
+  <a href="#model">model</a>
+  <a href="#training">training</a>
+  <a href="#results">results</a>
+  <a href="#appendix">appendix</a>
+  <a href="#references">references</a>
+</nav>
+
+<section id="intro">
+<h2 aria-label="Intro"><span aria-hidden="true"> _     _
+(_)_ _| |_ _ _ ___
+| | ' \  _| '_/ _ \
+|_|_||_\__|_| \___/</span></h2>
+<p>For our project, we trained a model to generate ASCII art from a text prompt. Type in something like “a lighthouse shining on an island” and the model draws it for you, character by character.</p>
+<p>What makes ASCII art particularly interesting to us is that it’s somewhere between text and images. Take the butterfly in <a href="#results">our results</a>. The <code>o</code>’s are spots on its wings, and two parentheses <code>()</code> make up the body. The characters themselves are visual elements, and where you put them matters just as much as which ones you use.</p>
+<p>Most ASCII art generators you’ll find online take an image and pick a character for each group of pixels based on how bright it is. This works pretty well if you want to recreate a photograph. But if you sat down to draw the two vases below, you’d probably start with their outlines.</p>
+<figure>
+  <a href="figures/vases.png"><img loading="lazy" src="figures/vases.png" width="1600" height="503" alt="A photo of two vases, a dense rendering in ASCII, and a sketch of their outlines."></a>
+  <figcaption>Same two vases, two very different uses of ASCII. We’re interested in the sketch on the right.</figcaption>
+</figure>
+<p>There’s actually a really nice way to turn a line drawing into an ASCII sketch. Xu, Zhang and Wong&nbsp;<a class="cite" href="#ref-1">[1]</a> match the strokes in the drawing to the shapes of characters. The catch is that you still need a drawing to start with.</p>
+<p>We wanted to see if we could get away with just a text prompt. SVE-ASCII&nbsp;<a class="cite" href="#ref-2">[2]</a> does this by fine-tuning a language model to write ASCII art one token at a time. What’s a little funny about treating a drawing as text is that two characters right on top of each other can be a whole line apart in the sequence.</p>
+<p>So we took inspiration from LLaDA&nbsp;<a class="cite" href="#ref-3">[3]</a>, a masked diffusion model for language, and gave our model a 64 × 32 canvas. It gets to work on the whole drawing at once. Here’s what that looks like.</p>
+<figure class="clip">
+  <video controls playsinline muted preload="metadata" width="800" height="678" aria-label="“A lighthouse shining on an island.” Watch the tower and the shoreline fill in together." src="figures/lighthouse.mp4"></video>
+  <figcaption>“A lighthouse shining on an island.” Watch the tower and the shoreline fill in together.</figcaption>
+</figure>
+<p>Our largest model has about 118 million parameters, compared with 7 billion in SVE-ASCII-7B. You can <a href="/">try it out</a> and watch your own sketch come together.</p>
+</section>
+
+<section id="data">
+<h2 aria-label="Data"><span aria-hidden="true">    _      _
+ __| |__ _| |_ __ _
+/ _` / _` |  _/ _` |
+\__,_\__,_|\__\__,_|</span></h2>
+<p>Our model is only as good as the data it’s trained on. ASCII art in the style we wanted is, unsurprisingly, relatively scarce compared to the vast number of images on the internet.</p>
+<figure class="clip">
+  <video controls playsinline muted preload="metadata" width="636" height="674" aria-label="Drawing a horse by hand. A few slashes give us the legs, and a handful of asterisks make a pretty convincing tail." src="figures/horse.mp4"></video>
+  <figcaption>Drawing a horse by hand. A few slashes give us the legs, and a handful of asterisks make a pretty convincing tail.</figcaption>
+</figure>
+<p>We wanted line sketches that would fit in 64 columns and 32 rows, use a reasonably sized vocabulary and contain as little text as possible. For example, if enough people sign their drawings, our model learns to sign its drawings too.</p>
+<h3>Scraped data</h3>
+<p>People have been sharing ASCII art online for decades, so we started with galleries and old Usenet posts. What’s nice about the galleries is that a lot of the art is already sorted into categories like “religion &gt; churches.” Usenet was a little messier since we also got entire conversations, often quoted several times over.</p>
+<p>After splitting up collages, removing signatures and getting rid of duplicates, we had 101,526 pieces. We go into the details in <a href="#a">Appendix A</a>.</p>
+<h3>Synthetic data</h3>
+<p>We trained our first model on just the scraped data. It overfit, and for a lot of prompts that were out of distribution, the drawing pretty much devolved into gibberish. So we went back to the idea of converting images to ASCII. While we didn’t want to need an image at generation time, there was nothing stopping us from using one to make training data.</p>
+<p>We reimplemented the method from Xu et al.&nbsp;<a class="cite" href="#ref-1">[1]</a>. Imagine laying a grid over a drawing and picking the character that best matches the strokes in each cell. Now imagine that the stroke you’re trying to match falls right between two cells. You could probably get a much better match if you moved it over just a little. That’s essentially what the algorithm does, with a penalty for distorting the original drawing too much.</p>
+<p>We started with sketches from Quick, Draw!&nbsp;<a class="cite" href="#ref-4">[4]</a> and CommonSketch&nbsp;<a class="cite" href="#ref-5">[5]</a>. For a little more variety, we used SwiftSketch&nbsp;<a class="cite" href="#ref-6">[6]</a> to turn photos from THINGS&nbsp;<a class="cite" href="#ref-7">[7]</a>, Amazon Berkeley Objects&nbsp;<a class="cite" href="#ref-8">[8]</a> and COCO&nbsp;<a class="cite" href="#ref-9">[9]</a> into line drawings. From there we could use the same converter. We’ve included examples from all five datasets in <a href="#b">Appendix B</a>.</p>
+<h3>How do we know if a sketch is any good?</h3>
+<p>One thing we really liked about the human drawings was the variety of characters people found uses for. Some of them hardly ever showed up. We wanted to trim the vocabulary a bit so the model would get enough examples of each character, but we had to be careful about which ones we replaced.</p>
+<p>Take a look at the mermaid’s eyes.</p>
+<figure>
+  <div class="pair">
+    <a href="figures/six.png"><img loading="lazy" src="figures/six.png" width="680" height="800" alt="Mermaid signed jgs with two 6s for eyes."></a>
+    <a href="figures/eight.png"><img loading="lazy" src="figures/eight.png" width="680" height="800" alt="The same mermaid with two 8s for eyes."></a>
+  </div>
+  <figcaption>All we did was change the 6’s to 8’s. She looks a little more surprised now.</figcaption>
+</figure>
+<p>We ended up replacing nine characters with similar-looking ones. Even after that, there’s a pretty big difference between a valid piece of ASCII art and something we’d actually want the model to draw.</p>
+<p>We spent quite a bit of time trying to come up with cutoffs for things like how much of the canvas was blank. This didn’t work particularly well. A very sparse drawing could be a perfectly good stick figure, and a very dense one could just be a block of text.</p>
+<p>So we labeled about 2,000 pieces by hand and trained a logistic regression classifier on <a href="#c">12 features</a>. Individually, none of the features got an area under the ROC curve (AUC) above 0.69. Together, they got about 0.86 in cross-validation.</p>
+<p>The classifier missed some nice drawings, but very few of the ones it picked were bad. This worked out well for us since we wanted a really clean set to fine-tune on. Of the 101,526 scraped pieces, 22,993 passed the quality filter. We kept 36,189 synthetic sketches before splitting the data.</p>
+<h3>Captioning</h3>
+<p>It’s hard to train a model to draw “a sitting cat” if all you know about the drawing is that it came from a page called “animals.”</p>
+<p>We rendered the scraped pieces in a monospace font and gave Claude Opus 5.5&nbsp;<a class="cite" href="#ref-10">[10]</a> the pictures along with their titles and categories as hints. We asked for three captions of different lengths per piece, since some people will type “cat” and others will tell you exactly what they’d like the cat to be doing. We describe how we handled the less obvious drawings in <a href="#captions">Appendix A</a>.</p>
+</section>
+
+<section id="model">
+<h2 aria-label="Model"><span aria-hidden="true">               _     _
+ _ __  ___  __| |___| |
+| '  \/ _ \/ _` / -_) |
+|_|_|_\___/\__,_\___|_|</span></h2>
+<p>Say we take a drawing of a cat, cover up a random set of characters and ask the model to fill them back in. If we cover up a single whisker, this is a pretty easy task. If we cover up the whole cat, the model has to rely a lot more on the caption.</p>
+<p>This is how we train our model. We vary how much of the drawing we hide, and only grade the model on the characters we covered up.</p>
+<p>The model is a bidirectional transformer. Each cell can look at every other cell on the canvas and read the caption. We give it both a row and a column so it can tell whether two characters are next to each other or one above the other.</p>
+<h3>Drawing from scratch</h3>
+<p>At generation time we start with every cell masked. The model makes a guess for each cell, we keep a few of those guesses at random, and we ask it to try again with a little more of the drawing filled in.</p>
+<p>Why at random? We tried keeping the predictions the model was most confident about first. As it turns out, the one thing our model is <em>really</em> confident about is that most of the canvas should be blank.</p>
+<p>Only 2.7% of the cells ended up with visible characters that way, compared with 38.7% when we picked at random.</p>
+<h3>Getting the model to listen to us</h3>
+<p>We also train the model to draw without a caption. This lets us ask it what it would put in a cell with and without the prompt, and exaggerate the difference. This is called classifier-free guidance.</p>
+<p>Too little guidance and we’d get a perfectly reasonable drawing of something we didn’t ask for. Too much and we’d start to see the same patterns over and over. We liked the results best at a guidance strength of 5.</p>
+<figure class="sweep">
+  <fieldset>
+    <legend>guidance</legend>
+    <label><input type="radio" name="guidance" value="1"> 1</label>
+    <label><input type="radio" name="guidance" value="5" checked> 5</label>
+    <label><input type="radio" name="guidance" value="20"> 20</label>
+  </fieldset>
+  <pre role="img" aria-label="Guidance 1. A few scattered lines and letters." data-guidance="1"><span>
+
+
+                obascii&#58;
+                           .--.
+                         // \  \
+                         \     |
+                          \    /
+                           `||`\
+                          /`||
+                         `  ||
+
+
+                                                      .. ..
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</span></pre>
+  <pre role="img" aria-label="Guidance 5. A butterfly with patterned wings." data-guidance="5"><span>     .---""""""""'''-=o.      .   .       o.-"""'""''""7-
+  .o7oOOOo      '==o'o'''\o   F&#58;P&#58;F    o/'o''o--      7 77\
+ .o(O. OO"        o==&#58;&#58;='o'\   \/&#58;   ./'o===&#58;=.      PPP7)8o
+ 7oO77OOo"' oo     -'=&#58;&#58;&#58;&#58;&#58;.0.  &#58;   o&#58;&#58;&#58;&#58;&#58;-'.        PF777o|
+ |o777 OO""""oooo===&#58;-.'\&#58;&#58;&#58;.7 O&#58;  7&#58;&#58;/&#58;&#58;.-====.ooo"oF7o77o/
+ ''77OO""O""''"""7oo'====-&#58;&#58;.7  F  7&#58;&#58;/---&#58;oo""""'"""7F777.'
+ 7o7777OO`""O"'o'''"qoP``;;\;;\/ \/7;/;;'7d-'oo'""""oOF777o7
+ 7o777O"O""O""'oo''''`q`O77;\,(O 7)'/77777'''o'O"""""'""777'
+  7777`"``o'oO ''o''7'``O77777(  7)F77777F'''''o'"""o77777/
+  \77 777"O"'o'''o7 77 'O7777 | 7 | 777F' 77''''"""777777o
+   7-/7o'o`o'77777'777 7P77O77|F 7|777777 77777777""o7\77
+    77777 o'77777777777_J_ 77_|F|7|7_77_L77777777777777o
+     '77 7777777777_/_F  .;- 7| 77|-7.-  \_77777777777o'
+      777777777..-''-.--__/-7-|F| |7-\---_ '`-.7777777L
+       7-7_7_/`_7-'-` 7777777 | 77|7 777777`-'-7__7_77
+       77777  77 7777777777777|7  |7777777777777  7o7
+        |77777  7o 7777777777'|F 7|77777777777  7777
+        7.77 o77  7 777777777&#58;\ 7 |7;';''7 777F7  77&#58;
+       /7'777 o' 77' o 77777';/\ 7/777'77777 77 7777 7
+       ".77 77 77  77'7777777777 /\7777777777777 77./
+         _777 77 7777777777777|7 F|77777777777777./"
+          \7777777777777777777F /FJ 77777777777777
+            7_-7,7,777777777/ FF_P&#58;F\777777777-7/
+               '-7_7777777'   &#58;P_F&#58; ' '7777777-`
+
+
+
+                 --7'                 "\-___
+      *_------"""             P_F P&#58;       '"-;---=-_-o
+
+
+</span></pre>
+  <pre role="img" aria-label="Guidance 20. Dense repeating blocks of letters." data-guidance="20"><span>qqqqq%""qq"""CCC%"3C%%3JJ'7LLo_F-F_Fp'-POqqqqqqqqqqqqqqqqqqqqqqq
+qqqqqq""%C%"""""""""`%JLJoJLJ'JP-FF|PPF-qOqqqqqqqqqqqC3qqqqqqqqq
+qqq"%""%""J"}"""""""'C3LJqJLloq'7P-FPF-Pqqqqqqqqqqqqqqqqqqqqqqqq
+qqq%""%"%"%JCq""""""%%%LL'LLJ.7-J'F}F.P-Oqqqqqq;-qzzqqqqqCqqqqqq
+qqqq%%%C"%%%%%%"'"""'%%LJo[LJ'q_F-PFFF!Pqqqqqqq77zqq7qq'"q""qqqq
+qqqq%%""J%%%qqqq""""""qqLLL|Fo|d&#58;F-PF|!Pqqqq'qqq'`-q-qq&#58;q-OOqqqq
+qqqqq"""C%%qqqq""""qO"qqL[FJJ'q'JF-P-F|-pqOqqqqqq--qzqq-q-qqqqqq
+qqqqq%"%"J%qqqqq"qOqq`qqqJL&#58;LLF&#58;|F-P-FP-PqqqO%3X%zq%q'q-qqqqqqqq
+qqqqq%"""J%%%"qqqqqqq%3|-LLLLF|&#58;JP&#58;P-F.P-q``q%q0';3q3Cq-qqqqq=O}
+qqOqq%"`C%C%-%qqqqqqqq}7-LLLLLF.dF-F-F&#58;-Fq`qqqqq--qqq-qqqq-qq-#q
+qq%qq`Jq%qqq,qCqqqqqqq`J-P7qLLF.dF--P/-P-[`-qq--qqqqq-%qqqqqq=-q
+qqqqq`qqqqqqqqq0%qqqqqqJ-[}JLLL7F|P&#58;F-P-P-=qqqqq-qqqq-`qqqqqq=-q
+q%qqq0qqqqqqqq%qqqqqqqq[}L[ILFP7F&#58;P_pF-P-P-qqqqqqqqqqqqqq--qqq&#58;q
+qqqOq,qqq,qq%q%,qqqqqqqJqJJF|F F&#58;F&#58;F&#58;FF-F.-qqqqqqqqqqqqqq`-qqqqq
+qqqqqqq%%qqqqq,qqqqqqqqqqJPFF|FF%_FF}q].P.=qqqqqqppq-qqqq-q'--.q
+qqqqqqqq,qqqqqqqqqqq-qqqqJ-JJF|F&#58;FJF_P.P-=--q''pppqq}#qqqqqqqqqq
+qq%qqqqq%qqqqqqq''qqqqq'-7JJJF7F_F&#58;F&#58;F1|-L-=qqqqp-'qqq,qqqqqqqq}
+qqq/qq%,qqqq}}'qqqqqqq--.q7-FFFFF_FF_F[|P-P.-qq.qq-'']}qqqqqqqqq
+{qq-0qqqqqqq}qqqqqqqqqq--qJLF[F|F_FFFF_P.=---'p}qq'-qq-qq';qqqqq
+qqq-q,qqqq-'--,q-q&lt;q.qq&#58;-qJLFF J-F!FFFF|-LP.-[.qq'-'p'p-qqqq}qq%
+-qqqqqqqqqq-q-'q-q-qq.qq-3LF[F/F%FFFF_F|-|P--dqq'-qqq-qqqq-qqqqq
+qqqqqqqqq}q'-qqqqq-qq.qqoJFFFFF_FFF[FFF1JP--'q.q-qqqq-q[.qq-q}oq
+qqqqqqqqqqqqqq-q-q.q'qq/;J|F&#58;|P_PFFFFFFJJ'L--qqqq'[.q[.q[q-qqqqq
+qqqqqqqqqCqqqqqqqq-qq/qq3JJ[F|FJ_F|F&#58;|F|LJ'!'--qq-qqq-qqqqqqqqqO
+qqqqqq}qq}-qqqq'qqqqq3.qqJJo}F_F-FFFFFFJ|3[F---&#58;qqqq'-qqqqqq-'qO
+qqqqqo-q''0'-qqqqq-qq3q/JJJLF7P_%FFFFFFFFb|F--[-!qqqqq'q-qqq-qqq
+q\q._}-"q-q-qqqq`q-3q-qqJJJ[F FF_PFF|FF!F1J3-'-7&#58;qqq'7-qq-0qqqq/
+qqqq}Cqq'-qqqq'`3qP!q&#58;q-3JJFF_FPH|FFF/F_FJ3\-!-';7'P;7-'q-qqqq7/
+}7-0qqqqqqqqqqqqqq&#58;]&#58;qJ3J/JLFFFP_FFFF|F&#58;LF7-.-;z-P'P-P-P&#58;7-qqqo7
+\o-qqqqqqqqqqqqqqqq3`]q3J/JFF_F _F|F;F|FF4\1[F-PqP-'qq-q-qq}Lo/
+L&gt;-qqqqqqqqqqqqqqqqqq33L3JJF.FF_FFF FFF&#58;FF_P-3'-P$-'P&#58;7qq-qqq7|
+LLqqqqqqqqqqqqqq'qqqqqq33O/JF_FPF_FFF|FF7-F\3';C''''-qqqq.qq%-o</span></pre>
+  <figcaption>We gave the large model the same prompt, “a butterfly,” with seed 0 each time. At 1 we barely get a drawing. At 5 we get a butterfly. At 20 we get an awful lot of q’s.</figcaption>
+</figure>
+<p>The architecture, loss, training and sampling algorithms, and guidance equation are in <a href="#d">Appendix D</a>.</p>
+</section>
+
+<section id="training">
+<h2 aria-label="Training"><span aria-hidden="true"> _            _      _
+| |_ _ _ __ _(_)_ _ (_)_ _  __ _
+|  _| '_/ _` | | ' \| | ' \/ _` |
+ \__|_| \__,_|_|_||_|_|_||_\__, |
+                           |___/</span></h2>
+<h3>Is the model using the caption?</h3>
+<p>We started with three runs on the first version of our scraped dataset using a cosine learning rate schedule. To see whether the captions were doing anything, we gave the model the same task twice, once with the caption and once without it. In all the tables below, we’re reporting validation loss, so lower is better.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Original data with and without captions">
+<table>
+  <caption>Original data with and without captions</caption>
+  <thead>
+    <tr><th scope="col">Model</th><th scope="col">Steps</th><th scope="col">With caption</th><th scope="col">Without caption</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Small</th><td>30,000</td><td>0.150</td><td>0.155</td></tr>
+    <tr><th scope="row">Small</th><td>60,000</td><td><strong>0.140</strong></td><td><strong>0.146</strong></td></tr>
+    <tr><th scope="row">Base</th><td>30,000</td><td>0.141</td><td>0.146</td></tr>
+  </tbody>
+</table>
+</div>
+<p>The caption helped every time. We also noticed that the base model at 30,000 steps did about as well as the small model at 60,000. So we tried going bigger.</p>
+<h3>Does a bigger model help?</h3>
+<p>We kept the canvas and vocabulary the same and varied the width, depth and number of attention heads. On the original data, going from small to base brought the loss down from 0.150 to 0.141 in the same number of steps.</p>
+<p>Later, when we added synthetic sketches, the large model was ahead of the base model at every step where we evaluated both. After fine-tuning on the filtered data, the large model got down to 0.142 on the good art, compared with 0.152 for the base model.</p>
+<figure>
+  <a href="figures/scaling.png"><img loading="lazy" src="figures/scaling.png" width="2048" height="811" alt="Validation loss curves for small and base on the original data and base and large on the mixed dataset."></a>
+  <figcaption>The larger model has lower loss in both experiments. The two plots use different validation sets, so compare curves within each plot.</figcaption>
+</figure>
+<h3>More data or cleaner data?</h3>
+<p>We’d gone to all this trouble to find the best drawings. Should we just train on those? Or was there still something to learn from the rest of the data?</p>
+<p>We used three training sets for these experiments.</p>
+<ul>
+  <li><strong>All</strong> was about 69,000 human drawings that fit on our canvas.</li>
+  <li><strong>Good</strong> was the subset of about 18,700 that our classifier liked.</li>
+  <li><strong>Mix</strong> combined the human drawings, including 7,162 slightly oversized pieces we cropped to fit, with about 35,000 synthetic sketches. Roughly a third of the training data was synthetic.</li>
+</ul>
+<p>We trained the base model on <em>all</em> for 50,000 steps. Then we made two copies of the same checkpoint and trained each for another 10,000 steps, gradually lowering the learning rate. One kept training on <em>all</em> and the other switched to <em>good</em>. We also trained a model on just <em>good</em> for the full 60,000 steps.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Base model trained on human drawings">
+<table>
+  <caption>Base model trained on human drawings</caption>
+  <thead>
+    <tr><th scope="col">Training data</th><th scope="col">Good art</th><th scope="col">All art</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">All → all</th><td>0.153</td><td><strong>0.113</strong></td></tr>
+    <tr><th scope="row">All → good</th><td><strong>0.149</strong></td><td>0.117</td></tr>
+    <tr><th scope="row">Good only</th><td><strong>0.149</strong></td><td>0.135</td></tr>
+  </tbody>
+</table>
+</div>
+<p>On good art, saving the good pieces for the end worked just as well as training exclusively on them. On all art, it worked quite a bit better. In fact, after about 40,000 steps, the model trained only on <em>good</em> started getting worse on the broader validation set.</p>
+<h3>Can the converted sketches help?</h3>
+<p>We repeated the experiment with <em>mix</em>, using 50,000 pretraining steps for base and 80,000 for large. This time we also evaluated on the synthetic sketches separately.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Validation loss after 10,000 more steps">
+<table>
+  <caption>Validation loss after 10,000 more steps</caption>
+  <thead>
+    <tr><th scope="col">Model and data</th><th scope="col">Good art</th><th scope="col">All art</th><th scope="col">Sketches</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Base, mix → good</th><td>0.152</td><td>0.121</td><td>0.272</td></tr>
+    <tr><th scope="row">Base, mix → mix</th><td>0.158</td><td>0.118</td><td>0.244</td></tr>
+    <tr><th scope="row">Large, mix → good</th><td><strong>0.142</strong></td><td>0.113</td><td>0.259</td></tr>
+    <tr><th scope="row">Large, mix → mix</th><td>0.148</td><td><strong>0.110</strong></td><td><strong>0.241</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<p>Finishing on <em>good</em> once again gave us the lowest loss on good art. There was a catch, though. There aren’t any synthetic sketches in <em>good</em>, and the large model started forgetting how to draw them. Its sketch loss went from 0.242 to 0.259. When we kept the sketches in for the last 10,000 steps, it ended up at 0.241.</p>
+<figure>
+  <a href="figures/decay.png"><img loading="lazy" src="figures/decay.png" width="2048" height="544" alt="Three loss curves showing what happens on good art, all art and synthetic sketches as the training sets change."></a>
+  <figcaption>On the left and in the middle, the base model branches at 50,000 steps. On the right, the large model branches at 80,000. You can see almost exactly when we stopped showing it sketches.</figcaption>
+</figure>
+</section>
+
+<section id="results">
+<h2 aria-label="Results"><span aria-hidden="true">                 _ _
+ _ _ ___ ____  _| | |_ ___
+| '_/ -_|_-&lt; || | |  _(_-&lt;
+|_| \___/__/\_,_|_|\__/__/</span></h2>
+<p>Of course, a lower validation loss doesn’t necessarily mean we’ll like the drawings more. Here are a few of our generations, along with the prompts we used.</p>
+<div class="drawings">
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a horse"> (\\\
+ /' \;,
+(./';\/"UUU"" '\;
+    |    )    ) );,
+     ) /~"-,   ) ';,
+     &gt;|]     &gt;/]  ~
+     ][,     &gt;&gt;],
+     &lt;&gt;      &gt; &lt;&gt;</pre>
+    <figcaption>“a horse”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a butterfly"> .~".    .~~.
+/o o \^V/ o o\
+{='-&lt; () &gt;-'=}
+{o -&lt;/||\&gt;o o}
+ `{o&lt; || &gt;o}'
+   `&gt;/''\&lt;`</pre>
+    <figcaption>“a butterfly”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a cat">    A   A_
+    /\=/|/
+   / 666 \
+  =\=_w_=/=
+  /  ;^"; \
+=((_)| "|_/
+     w"w</pre>
+    <figcaption>“a cat”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a skull">       _____
+  ,-d~'     `~Y-,
+ /~   -     -   ~\
+YI ; __  8  __   [Y
+I~  b88p} {d88J  ~[
+(_)~    /\\    T(_
+( __T   ^^^\  !__ )
+(__|`\IIIIIII/~|__)
+ \__IIIIIIIIII|__/
+   \IIIIIIIIIIj/
+    `q`+`+`'j;'
+       ~\j/~</pre>
+    <figcaption>“a skull”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a cup of coffee">    )) (
+   ((   )
+ ,-.-))_-.
+(`.#((((  )
+ `(___)#)'
+ |""--"""|
+ |       |
+ |CeCaceC|
+ |       |
+ `-.....-'</pre>
+    <figcaption>“a cup of coffee”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a fish">      |\_ __
+/}_.--'''`/''._
+-]999    {{(o =&lt;
+\}_,\\\\\\\,_."
+   `""--"~``</pre>
+    <figcaption>“a fish”</figcaption>
+  </figure>
+  <figure>
+    <pre role="img" aria-label="ASCII sketch of a rabbit">   /\    /\
+  (( |  | ))
+   \\|  |//
+   }/e 6\{
+   = =Y= =
+   (_(t)_)
+   /  "  \
+(\(       )
+ {_\     /_
+(,{,_/^\,_,}</pre>
+    <figcaption>“a rabbit”</figcaption>
+  </figure>
+</div>
+<p>We particularly like the steam coming out of the coffee cup. We’re a little less sure what’s written on it.</p>
+<p>Our early models would sometimes draw the same thing twice or leave somebody’s initials in the corner. The later models are better about this, but we still get the occasional extra eye. Take another look at the cat.</p>
+<p>If you want to play around with the models, <a href="/">the generator</a> defaults to the large model that finished on <em>good</em>. Try the same prompt with the large model that finished on <em>mix</em>. You can reuse the last seed under settings to keep the starting randomness the same.</p>
+<h3>What’s next?</h3>
+<p>Two of our original stretch goals were adding color and animating ASCII art using video textures. For color we’d need to expand our vocabulary to account for the different colors each character could take on. For animation we’d have to get the model to draw the same cat consistently from one frame to the next.</p>
+<h3>Conclusion</h3>
+<p>We set out to see if we could get a model to draw an ASCII sketch from just a text prompt. A good chunk of the project ended up being figuring out where to get enough ASCII art in the first place.</p>
+<p>Bigger models helped, and the captions made a difference in every run. What we found particularly interesting was how useful the lower-quality data ended up being. We matched the loss of the model trained exclusively on good art by switching to that subset for the last 10,000 steps, and the model did a lot better on the broader validation set.</p>
+</section>
+
+<section id="appendix">
+<h2 aria-label="Appendix"><span aria-hidden="true">                             _ _
+ __ _ _ __ _ __  ___ _ _  __| (_)_ __
+/ _` | '_ \ '_ \/ -_) ' \/ _` | \ \ /
+\__,_| .__/ .__/\___|_||_\__,_|_/_\_\
+     |_|  |_|</span></h2>
+<nav class="subnav" aria-label="Appendices">
+  <a href="#a">[A] Data and cleaning</a>
+  <a href="#b">[B] Synthetic sketches</a>
+  <a href="#c">[C] Quality filtering</a>
+  <a href="#d">[D] Model and training</a>
+</nav>
+<h3 id="a">A. Data sources and cleaning</h3>
+<h4>Galleries and Usenet</h4>
+<p>We scraped asciiart.eu, ascii-art.de, ascii.co.uk, chris.com and the ASCII Art Emporium archive on Hugging Face. Some galleries gave us individual pieces. Others gave us a single text file with every drawing in a category. Splitting those up and removing duplicates got us 35,857 unique pieces.</p>
+<p>Usenet gave us another 65,669 pieces that we didn’t already have. We removed email addresses, URLs, headers, borders and prose, and trimmed quoted replies so we wouldn’t count the same piece every time someone replied to it.</p>
+<h4>Cleaning</h4>
+<p>We split collages at blank lines, removed captions above and below the drawings, and moved signatures into a separate field so we could keep the attribution. We rejected pieces with non-ASCII characters or large chunks of text.</p>
+<p>We applied size and density checks to both scraped and synthetic data. We dropped drawings smaller than 3 rows by 6 columns, as well as drawings where fewer than 4% or more than 75% of the cells contained ink. For the original training set, we only kept drawings that fit on the canvas. For the mix, we also cropped some that were just a little too big.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Pieces at each stage of data collection">
+<table>
+  <caption>Pieces at each stage of data collection</caption>
+  <thead>
+    <tr><th scope="col">Source</th><th scope="col">Orig<wbr>inals</th><th scope="col">Scaled</th><th scope="col">Cleaned</th><th scope="col">Final pool</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Human drawings</th><td>528,544</td><td>N/A</td><td>101,526</td><td>76,203</td></tr>
+    <tr><th scope="row">Quick, Draw!</th><td>1,725</td><td>4,968</td><td>4,893</td><td>4,893</td></tr>
+    <tr><th scope="row">Common<wbr>Sketch</th><td>1,500</td><td>4,319</td><td>4,265</td><td>4,265</td></tr>
+    <tr><th scope="row">ABO</th><td>2,112</td><td>6,145</td><td>5,355</td><td>5,355</td></tr>
+    <tr><th scope="row">COCO</th><td>1,330</td><td>3,882</td><td>3,471</td><td>3,471</td></tr>
+    <tr><th scope="row">THINGS</th><td>26,107</td><td>74,545</td><td>72,139</td><td>18,205</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Of the 76,203 human drawings in the final pool, 19,951 were in the high-quality subset. These are counts before the training and validation split. The synthetic sketches were only used in <em>mix</em>.</p>
+<h4 id="captions">Captioning</h4>
+<p>For each scraped piece, we asked for a short noun phrase of two to five words, a sentence of at most 15 words, and a longer caption of one or two sentences describing the pose, details and composition. We picked one of the three at random each time we loaded the piece.</p>
+<p>The captioner also gave us a confidence score between 0 and 1. If it marked a piece as unclear or gave it a score below 0.5, we still trained on the drawing, just without a caption. We prefixed captions for synthetic data with the word <code>sketch</code> so we could ask for that style explicitly.</p>
+<h4>Vocabulary trimming</h4>
+<p>We only replaced a character if it was rare in human drawings and looked enough like a character we were keeping. We measured this using alignment-insensitive shape similarity (AISS)&nbsp;<a class="cite" href="#ref-1">[1]</a>, which builds on shape contexts&nbsp;<a class="cite" href="#ref-11">[11]</a>. After trying a few thresholds and looking at the results, we settled on these nine substitutions.</p>
+<pre class="substitutions" aria-label="Character substitutions">8 → B     G → 0     5 → 6
+Q → O     1 → i     Z → 2
+F → P     q → o     U → u</pre>
+<h3 id="b">B. Synthetic data generation</h3>
+<p>We generally made three versions of each sketch. We set the width of one to 40 columns. For the other two, we sampled a height uniformly from the heights that would fit on our canvas and scaled the width accordingly. This gave us examples of the same object at different sizes.</p>
+<h4>Quick, Draw!</h4>
+<p>Players have 20 seconds to draw each prompt, so you can imagine what some of the unfinished drawings look like. The nice thing about Quick, Draw!&nbsp;<a class="cite" href="#ref-4">[4]</a> is that the drawings are already stored as strokes.</p>
+<p>We reviewed the 345 categories and skipped ones that didn’t translate well to ASCII. For example, most of the hurricanes were dense spirals that looked like random noise.</p>
+<p>For each remaining category, we sampled 2,000 drawings and removed those below the 10th or above the 95th percentile by amount of ink. We kept the top 20% by classifier confidence and removed near-duplicates. Then we clustered the embeddings with k-means and took the drawing closest to the center of each of the five largest clusters.</p>
+<figure>
+  <a href="figures/quickdraw.png"><img loading="lazy" src="figures/quickdraw.png" width="2048" height="907" alt="Five drawings of birds above their ASCII conversions."></a>
+  <figcaption>Five ways of drawing a bird. The top row comes from Quick, Draw! players and Google, and the bottom row shows our ASCII conversions under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</figcaption>
+</figure>
+<h4>CommonSketch</h4>
+<p>CommonSketch&nbsp;<a class="cite" href="#ref-5">[5]</a> has 23,100 sketches across 300 classes drawn from Quick, Draw! and TU-Berlin. Twelve volunteers drew them on tablets, spending 60 to 80 seconds on each. Each sketch also comes with a caption written by GPT-4o.</p>
+<p>The extra time makes a pretty noticeable difference. We could pick five sketches at random per class and send them straight to our converter without doing any clustering.</p>
+<figure>
+  <a href="figures/commonsketch.png"><img loading="lazy" src="figures/commonsketch.png" width="2048" height="907" alt="A snail, teapot, windmill, hot air balloon and rocket above their ASCII versions."></a>
+  <figcaption>CommonSketch drawings and our conversions. Even the little spiral in the snail’s shell makes it through.</figcaption>
+</figure>
+<h4>Going from photos to sketches</h4>
+<p>For the next three datasets, we used SwiftSketch&nbsp;<a class="cite" href="#ref-6">[6]</a>. It removes the background, encodes the object with CLIP&nbsp;<a class="cite" href="#ref-12">[12]</a>, generates 32 Bézier strokes with a diffusion model and cleans them up with a refinement network. We then converted the strokes to ASCII.</p>
+<h4>THINGS</h4>
+<p>THINGS&nbsp;<a class="cite" href="#ref-7">[7]</a> has 26,107 photos of 1,854 object concepts. Most photos have a single object in the center, which made our lives a lot easier. We cropped to the object’s bounding box before converting it.</p>
+<figure>
+  <a href="figures/things.png"><img loading="lazy" src="figures/things.png" width="2048" height="1331" alt="Photos of a crow, deer, chair, squirrel and strainer with line drawings and ASCII conversions underneath."></a>
+  <figcaption>From top to bottom, the THINGS photos, SwiftSketch drawings and ASCII sketches. Notice how much detail we lose going from the photo of the strainer to its outline.</figcaption>
+</figure>
+<h4>Amazon Berkeley Objects</h4>
+<p>Amazon Berkeley Objects (ABO)&nbsp;<a class="cite" href="#ref-8">[8]</a> has 147,702 product listings. We kept listings with an English title and a main image, removed duplicates and checked image sizes.</p>
+<p>We looked at five examples from each of the 520 remaining product types and kept 232 types with recognizable outlines. A photo of a box was rarely useful for figuring out what came in the box.</p>
+<p>We filtered out multipacks, boxed items, products with multiple separate pieces and renewed items with corrupted photos. For furniture, we required a white background so we wouldn’t end up drawing the whole living room. We sampled up to 25 images per category.</p>
+<figure>
+  <a href="figures/abo.png"><img loading="lazy" src="figures/abo.png" width="2048" height="1331" alt="A bottle, sunglasses, teddy bear, table fan and sandal shown as photos, strokes and ASCII."></a>
+  <figcaption>Five products from ABO. The outline of the fan survives the conversion, but we lose most of the grille.</figcaption>
+</figure>
+<h4>COCO</h4>
+<p>COCO&nbsp;<a class="cite" href="#ref-9">[9]</a> has 80 object categories and 860,001 object annotations in the 2017 training split. Unlike most of the photos above, these are everyday scenes. We used the annotated masks to cut out individual objects.</p>
+<p>We skipped crowds, objects touching the image boundary and masks with more than one polygon. We also dropped an object if more than 30% of its outline was within four pixels of another annotated object, since it was likely to be partially hidden.</p>
+<p>We sampled up to 300 objects per category, pasted each onto a white background and padded the image to a square. We used CLIP to check recognizability, then clustered the embeddings as we did for Quick, Draw!, this time aiming for 25 different examples per category.</p>
+<figure>
+  <a href="figures/coco.png"><img loading="lazy" src="figures/coco.png" width="2048" height="1331" alt="A giraffe, person, motorcycle, pair of scissors and fire hydrant isolated from COCO scenes, then converted to sketches and ASCII."></a>
+  <figcaption>The COCO masks let us draw just the giraffe and leave the rest of the scene out of it.</figcaption>
+</figure>
+<h3 id="c">C. Quality filtering</h3>
+<p>We asked ourselves four questions about each piece. Here’s how we turned those questions into the 12 features we used for logistic regression.</p>
+<h4>Is it a reasonable shape and size?</h4>
+<ul>
+  <li>Aspect ratio</li>
+  <li>Height</li>
+  <li>Fraction of blank cells</li>
+  <li>Fraction of border cells containing ink</li>
+</ul>
+<h4>Does it look like one drawing?</h4>
+<ul>
+  <li>Share of the ink in the largest connected component</li>
+  <li>Fraction of blank cells completely surrounded by ink</li>
+  <li>How evenly the strokes use the directions <code>/</code>, <code>\</code>, <code>|</code> and <code>-</code></li>
+</ul>
+<h4>Is it mostly text?</h4>
+<ul>
+  <li>Number of left-aligned rows</li>
+  <li>Number of words with at least three letters</li>
+  <li>Variation in row length</li>
+</ul>
+<h4>Is it a repeating pattern?</h4>
+<ul>
+  <li>Variety of neighboring character pairs</li>
+  <li>How strongly the pattern repeats every few rows</li>
+</ul>
+<figure>
+  <a href="figures/quality.png"><img loading="lazy" src="figures/quality.png" width="938" height="323" alt="An ASCII rabbit labeled high quality and large block lettering labeled low quality."></a>
+  <figcaption>Two of our hand labels. There’s nothing wrong with the lettering on the right. We just wanted our model to learn to draw things like the rabbit.</figcaption>
+</figure>
+<h3 id="d">D. Model and training details</h3>
+<h4>Representing a drawing</h4>
+<p>We flatten the 32 rows of 64 characters into a sequence of 2,048 tokens in row order. A space means there’s a blank cell inside the drawing’s bounding box. We use <code>PAD</code> outside the box and <code>MASK</code> for any cell we want the model to predict.</p>
+<p>We use 2D rotary position embeddings (RoPE)&nbsp;<a class="cite" href="#ref-13">[13]</a> for self-attention. Each block also cross-attends to the output of a frozen FLAN-T5-large encoder&nbsp;<a class="cite" href="#ref-14">[14]</a>. As in LLaDA&nbsp;<a class="cite" href="#ref-3">[3]</a>, we don’t give the model a separate timestep. It can already see what fraction of the drawing is masked.</p>
+<figure class="diagram">
+  <a href="figures/architecture.png"><img loading="lazy" src="figures/architecture.png" width="1080" height="1252" alt="Grid embeddings enter self-attention with two-dimensional positions. Cross-attention reads the encoded caption before the feedforward layer and output head."></a>
+  <figcaption>One pass through the model. Each block lets the cells look at one another and at the caption before we predict a distribution over characters for each cell.</figcaption>
+</figure>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Model sizes with 64 dimensions per attention head">
+<table>
+  <caption>Model sizes with 64 dimensions per attention head</caption>
+  <thead>
+    <tr><th scope="col">Size</th><th scope="col">Width</th><th scope="col">Blocks</th><th scope="col">Heads</th><th scope="col">Parameters</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Small</th><td>384</td><td>8</td><td>6</td><td>22.9M</td></tr>
+    <tr><th scope="row">Base</th><td>512</td><td>12</td><td>8</td><td>56.3M</td></tr>
+    <tr><th scope="row">Large</th><td>768</td><td>12</td><td>12</td><td>118.1M</td></tr>
+  </tbody>
+</table>
+</div>
+<h4>Data augmentation</h4>
+<p>We mirror drawings horizontally with probability 0.5, skipping pieces with words in them. We reverse each row and swap directional characters, so <code>/</code> becomes <code>\</code>, <code>(</code> becomes <code>)</code> and <code>d</code> becomes <code>b</code>. Independently, with probability 0.5, we shift the drawing to a random location that keeps it on the canvas.</p>
+<h4>One training step</h4>
+<ol>
+  <li>Sample a masking probability <var>t</var> uniformly between 0.001 and 1 for each drawing.</li>
+  <li>Independently replace each cell, including padding, with <code>MASK</code> with probability <var>t</var>.</li>
+  <li>Encode the caption. For 10% of captioned pieces and all uncaptioned pieces, use a learned null token instead.</li>
+  <li>Predict the character distribution at every cell and compute cross-entropy only at masked cells.</li>
+  <li>Weight each drawing’s loss by 1/<var>t</var>, average over the batch and update the model.</li>
+</ol>
+<figure>
+  <a href="figures/loss.png"><img loading="lazy" src="figures/loss.png" width="1160" height="130" alt="Negative expected sum of log probabilities of the correct characters at masked positions, divided by the masking probability times the number of cells."></a>
+  <figcaption>The masked diffusion objective from LLaDA&nbsp;<a class="cite" href="#ref-3">[3]</a>. Weighting by 1/t keeps heavily masked drawings from dominating the loss.</figcaption>
+</figure>
+<p>Here <var>x</var><sub>0</sub> is the clean drawing, <var>L</var> is 2,048, and <var>q</var> masks the cells to give us <var>x</var><sub>t</sub>. The indicator selects cells containing the mask token <var>M</var>. Given that grid and the caption embedding <var>c</var>, we score the probability the model assigns to the original character at each selected position. This objective upper-bounds the negative log-likelihood of the data.</p>
+<h4>Classifier-free guidance</h4>
+<p>At each guided sampling step, we run the model with the prompt and with the null token in the same batch. We combine the logits using a guidance weight <var>w</var>.</p>
+<div class="equation">logits = uncond + w × (cond − uncond)</div>
+<p>At <var>w</var> = 1 we get the ordinary conditional prediction. Larger values amplify the effect of the caption. We swept <var>w</var> from 0 to 50 and settled on 5.</p>
+<h4>Sampling a drawing</h4>
+<p>We start with every cell masked and repeat these steps 128 times.</p>
+<ol>
+  <li>Compute the guided logits on the current grid.</li>
+  <li>Rule out <code>MASK</code> and sample a character for each masked cell at a temperature of 0.7.</li>
+  <li>Pick 16 of those cells uniformly at random and keep their characters. Leave the other cells masked for the next step.</li>
+</ol>
+<p>After 128 steps, we’ve filled all 2,048 cells.</p>
+<h4>Learning rate</h4>
+<p>We used a cosine schedule for the first three runs. For the later experiments we warmed up for 1,000 steps, held the learning rate at 0.0003 and then decayed it linearly to zero over the last 10,000 steps. The nice thing about the constant phase is that we can take a single checkpoint and try several different ways of finishing the run.</p>
+<figure>
+  <a href="figures/schedules.png"><img loading="lazy" src="figures/schedules.png" width="1332" height="854" alt="A cosine learning rate falls gradually over 60,000 steps. The large model holds a constant rate until step 80,000 and then decays to zero."></a>
+  <figcaption>The cosine schedule in green and the warmup, stable phase and final decay for our large model in orange.</figcaption>
+</figure>
+</section>
+
+<section id="references">
+<h2 aria-label="References"><span aria-hidden="true">          __
+ _ _ ___ / _|___ _ _ ___ _ _  __ ___ ___
+| '_/ -_)  _/ -_) '_/ -_) ' \/ _/ -_|_-&lt;
+|_| \___|_| \___|_| \___|_||_\__\___/__/</span></h2>
+<ol class="refs">
+  <li id="ref-1"><span>[1]</span> <div><a href="https://ttwong12.github.io/papers/asciiart/asciiart.html">Structure-based ASCII Art</a><br>Xu, Zhang and Wong. ACM SIGGRAPH, 2010.</div></li>
+  <li id="ref-2"><span>[2]</span> <div><a href="https://arxiv.org/abs/2603.14505">Unlocking the Latent Canvas. Eliciting and Benchmarking Symbolic Visual Expression in LLMs</a><br>Zheng et al. arXiv, 2026.</div></li>
+  <li id="ref-3"><span>[3]</span> <div><a href="https://arxiv.org/abs/2502.09992">Large Language Diffusion Models</a><br>Nie et al. arXiv, 2025.</div></li>
+  <li id="ref-4"><span>[4]</span> <div><a href="https://github.com/googlecreativelab/quickdraw-dataset">Quick, Draw!</a><br>Jongejan et al. Google, 2016.</div></li>
+  <li id="ref-5"><span>[5]</span> <div><a href="https://openaccess.thecvf.com/content/CVPR2026/html/Park_SEA_Evaluating_Sketch_Abstraction_Efficiency_via_Element-level_Commonsense_Visual_Question_CVPR_2026_paper.html">SEA. Evaluating Sketch Abstraction Efficiency via Element-level Commonsense Visual Question Answering</a><br>Park et al. CVPR, 2026.</div></li>
+  <li id="ref-6"><span>[6]</span> <div><a href="https://swiftsketch.github.io/">SwiftSketch. A Diffusion Model for Image-to-Vector Sketch Generation</a><br>Arar et al. ACM SIGGRAPH, 2025.</div></li>
+  <li id="ref-7"><span>[7]</span> <div><a href="https://doi.org/10.1371/journal.pone.0223792">THINGS. A Database of 1,854 Object Concepts and More Than 26,000 Naturalistic Object Images</a><br>Hebart et al. PLOS ONE, 2019.</div></li>
+  <li id="ref-8"><span>[8]</span> <div><a href="https://amazon-berkeley-objects.s3.amazonaws.com/index.html">ABO. Dataset and Benchmarks for Real-World 3D Object Understanding</a><br>Collins et al. CVPR, 2022.</div></li>
+  <li id="ref-9"><span>[9]</span> <div><a href="https://arxiv.org/abs/1405.0312">Microsoft COCO. Common Objects in Context</a><br>Lin et al. ECCV, 2014.</div></li>
+  <li id="ref-10"><span>[10]</span> <div><a href="https://www.anthropic.com/claude-opus-5-5">Claude Opus 5.5</a><br>Anthropic. 2026.</div></li>
+  <li id="ref-11"><span>[11]</span> <div><a href="https://doi.org/10.1109/34.993558">Shape Matching and Object Recognition Using Shape Contexts</a><br>Belongie, Malik and Puzicha. IEEE TPAMI, 2002.</div></li>
+  <li id="ref-12"><span>[12]</span> <div><a href="https://proceedings.mlr.press/v139/radford21a.html">Learning Transferable Visual Models from Natural Language Supervision</a><br>Radford et al. ICML, 2021.</div></li>
+  <li id="ref-13"><span>[13]</span> <div><a href="https://arxiv.org/abs/2104.09864">RoFormer. Enhanced Transformer with Rotary Position Embedding</a><br>Su et al. arXiv, 2021.</div></li>
+  <li id="ref-14"><span>[14]</span> <div><a href="https://arxiv.org/abs/2210.11416">Scaling Instruction-Finetuned Language Models</a><br>Chung et al. arXiv, 2022.</div></li>
+</ol>
+</section>
+</article>
+<footer><a href="/">[ try the model ]</a><a href="#top">[ back to top ]</a></footer>
+</main>
+</body>
+</html>

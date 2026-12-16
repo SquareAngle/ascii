@@ -27,7 +27,7 @@ modal run modal_eval.py --runs cond_small --prompts "a cat;a sailboat on the wat
 Tests: `python -m tests.test_cond`.
 
 ## Web UI
-`modal_ui.py` serves a small page (`ui/index.html`) for trying the text-conditioned models: pick one of the three trained runs, type a prompt, and watch the piece fill in step by step. One GPU container loads all three checkpoints; the page replays the model's real commit order at a visible pace.
+`modal_ui.py` serves the generator at `/` and the article at `/blog/` from the `ui/` directory. Pick a trained model, type a prompt, and watch the piece fill in step by step. One GPU container loads the checkpoints; the page replays the model's real commit order at a visible pace.
 
 ```bash
 modal serve modal_ui.py    # temporary public URL while the command runs
