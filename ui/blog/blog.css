@@ -14,6 +14,9 @@ article a:hover, footer a:hover, .gallery button:hover { background: var(--ink);
 .hero { display: grid; grid-template-columns: 1.33fr 1fr; align-items: center; gap: 32px; margin: 36px 0; }
 h1 { font-size: clamp(34px, 5vw, 48px); line-height: 1.13; font-weight: 500; letter-spacing: -.043em; text-wrap: balance; }
 .byline { color: var(--secondary); margin: 22px 0; line-height: 1.6; }
+.try-model { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 2ch; }
+.try-model span { color: var(--secondary); }
+.try-model code { color: var(--ink); font: inherit; user-select: all; }
 .try, .contents a, footer a, .subnav a { text-decoration: none; }
 .gallery { margin: 0; text-align: center; }
 .gallery figcaption { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 6px; }
