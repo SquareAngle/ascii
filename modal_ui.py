@@ -47,7 +47,7 @@ MODELS = {
     "mix-large-decay-good": dict(run="mix_large_decay_good", group="mix", label="large · good decay",
                                  note="118.1M parameters. 80k steps on the mix (cropped art + "
                                       "sketches), then a 10k-step decay on the good pieces. the "
-                                      "best on good art."),
+                                      "best on good art (val loss 0.142), and the default."),
     "mix-large-decay-mix": dict(run="mix_large_decay_mix", group="mix", label="large · mix decay",
                                 note="118.1M parameters. 80k steps on the mix, then a 10k-step "
                                      "decay on the mix. the best all-rounder, sketches included."),
@@ -65,7 +65,8 @@ MODELS = {
                                    "rate, before any decay."),
     "v2-decay-good": dict(run="v2_base_decay_good", group="v2", label="base · good decay",
                           note="56.3M parameters. 50k steps on all v2 data, then a 10k-step "
-                               "decay on the good pieces. the best on good art."),
+                               "decay on the good pieces. the best of the human-drawn-only "
+                               "models on good art."),
     "v2-decay-all": dict(run="v2_base_decay_all", group="v2", label="base · all decay",
                          note="56.3M parameters. 50k steps on all v2 data, then a 10k-step "
                               "decay on all of it (the control)."),
@@ -81,7 +82,7 @@ MODELS = {
     "base-30k": dict(run="cond_base_30k", group="v1", label="base · 30k steps",
                      note="56.3M parameters, original data."),
 }
-DEFAULT_MODEL = "v2-decay-good"
+DEFAULT_MODEL = "mix-large-decay-good"
 UI_SECRET = os.environ.get("ARTSCII_UI_SECRET", "artscii-ui")  # holds ARTSCII_UI_PASSWORD
 
 
