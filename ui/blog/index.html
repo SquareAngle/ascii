@@ -105,7 +105,7 @@
  / / / / / /_/ /  / /_/ /
 /_/_/ /_/\__/_/   \____/</span></h2>
 <p>For our project, we train a model that generates ASCII art from natural language prompts, similar to how image diffusion models generate images from text. These art pieces use text characters to create drawings, ranging from detailed, pixel-like images to more creative, sketch-like illustrations. Most existing ASCII art generators work by taking an image and converting its pixels into characters based on brightness or other visual features. These methods can produce recognizable images, but they often look very different from ASCII art made by hand, where artists creatively use characters to draw shapes and outlines. We want to see if we can generate this more sketch-like style of ASCII art directly from a text prompt.</p>
-<p>This is particularly interesting because ASCII art is somewhere between text and images. In normal language modeling, characters and tokens derive their meaning primarily from the words they form, but in ASCII art, the characters themselves are visual elements. For example, <code>/</code>, <code>\</code>, <code>|</code> and <code>_</code> can represent different edges and shapes depending on their placement. This makes ASCII art a novel setting for exploring generative models, since the model needs to understand both individual characters and how they fit together spatially to create a recognizable drawing. We’re interested in seeing whether diffusion can produce better ASCII art than traditional language models.</p>
+<p>This is particularly interesting because ASCII art is somewhere between text and images. In normal language modeling, characters and tokens derive their meaning primarily from the words they form, but in ASCII art, the characters themselves are visual elements. For example, <code>/</code>, <code>\</code>, <code>|</code> and <code>_</code> can represent different edges and shapes depending on their placement. This makes ASCII art a novel setting for exploring generative models, since the model needs to understand both individual characters and how they fit together spatially to create a recognizable drawing.</p>
 <figure>
   <div class="vases">
     <svg viewBox="0 2 500 499" role="img" aria-label="Photograph of two ceramic vases">
@@ -123,12 +123,14 @@
 <h3>Related work</h3>
 <p>Most photo-to-ASCII tools map brightness onto dense blocks of characters. Structure-based converters like the one proposed by Xu, Zhang and Wong&nbsp;<a class="cite" href="#ref-1">[1]</a> turn an existing line drawing into ASCII by matching character shapes to strokes. They use a measure called alignment-insensitive shape similarity (AISS). Neither approach generates ASCII art directly from text.</p>
 <p>The closest text-prompted approach is SVE-ASCII&nbsp;<a class="cite" href="#ref-2">[2]</a>, which fine-tunes a large language model (LLM) to emit ASCII art one token at a time. However, since our model is designed specifically for ASCII art, it’s much smaller. Our largest model has 118 million parameters, while SVE-ASCII-7B has 7 billion.</p>
-<p>We adapt LLaDA&nbsp;<a class="cite" href="#ref-3">[3]</a>, a masked diffusion model for language, to generate the whole canvas in parallel. We use a 64 × 32 character grid with 2D position information so that the model can account for the relative positions of characters along both axes.</p>
-<p>We train on decades of human-made ASCII art along with synthetic sketches. Type a prompt like “a lighthouse shining on an island” and our model draws it from scratch. You can <a href="/">try the models on our website</a> and watch each sketch appear step by step.</p>
+<p>We adapt LLaDA&nbsp;<a class="cite" href="#ref-3">[3]</a>, a masked diffusion model for language, to generate the whole canvas in parallel. We use a 64 × 32 character grid with 2D position information so that the model can account for the relative positions of characters along both axes. To our knowledge, this is the first work to apply end-to-end diffusion to ASCII sketch generation from text prompts.</p>
+<p>Type a prompt like “a lighthouse shining on an island” and our model draws it from scratch. You can <a href="/">try the models on our website</a> and watch each sketch appear step by step.</p>
 <figure class="clip lighthouse">
   <video controls playsinline muted preload="metadata" width="800" height="678" aria-label="“A lighthouse shining on an island.” Watch the tower and the shoreline fill in together." src="figures/lighthouse.mp4"></video>
   <figcaption>“A lighthouse shining on an island.” Watch the tower and the shoreline fill in together.</figcaption>
 </figure>
+<p>In the rest of this post, we’ll discuss how we collected and generated our <a href="#data">data</a>, how we adapted a masked diffusion <a href="#model">model</a> to draw ASCII sketches and what we tried during <a href="#training">training</a>. Finally, we’ll show you some of our favorite <a href="#results">generations</a>.</p>
+<p>The generations have a hand-drawn character you don’t get from dense ASCII or from asking a chatbot for an ASCII sketch. We train on decades of human-made ASCII art plus curated synthetic sketches and keep a wide character vocabulary while optimizing performance. This gives the model a quirky personality and steers its generations towards a distinct, playful style.</p>
 </section>
 
 <section id="data">
@@ -148,7 +150,7 @@
 <p>Our model requires a fixed character grid, which gives us the first constraint. Limiting the vocabulary makes it easier for the model to learn how to use each character, since it sees each one more often. Line sketches are the type of ASCII art we’re trying to generate in the first place. Stray text in our dataset would teach our model to output text, so we want to minimize the amount of prose in our training data.</p>
 <figure class="clip">
   <video controls playsinline muted preload="metadata" width="636" height="674" aria-label="Sharon Zheng demonstrates how to draw a horse in ASCII by tracing the outlines of a photograph." src="figures/horse.mp4"></video>
-  <figcaption>A hand-drawn ASCII sketch of a horse using a photograph as a reference. GIF by Sharon Zheng.</figcaption>
+  <figcaption>A hand-drawn ASCII sketch of a horse using a photograph as a reference. GIF by <a href="https://horsehabit.sharonzheng.com/">Sharon Zheng</a>.</figcaption>
 </figure>
 <h3>Scraped data</h3>
 <p>Since the early days of the internet, people have shared ASCII art through social media and personal websites. A lot of this art is in exactly the style we’re looking for and is relatively easy to find, so it was the first place we looked when assembling a dataset.</p>
@@ -171,12 +173,13 @@
     <a href="figures/six.png"><img loading="lazy" src="figures/six.png" width="680" height="800" alt="Mermaid signed jgs with two 6s for eyes."></a>
     <a href="figures/eight.png"><img loading="lazy" src="figures/eight.png" width="680" height="800" alt="The same mermaid with two 8s for eyes."></a>
   </div>
-  <figcaption>The same mermaid with 6’s for eyes on the left and 8’s on the right. The original drawing is signed jgs.</figcaption>
+  <figcaption>The same mermaid with 6’s for eyes on the left and 8’s on the right.</figcaption>
 </figure>
 <p>We describe how we trimmed the vocabulary in <a href="#vocabulary">Appendix A</a>.</p>
 <p>At this point, we had lots of examples of “valid” ASCII art that would provide useful information about structure and relative positioning to our model. However, not all of this data was necessarily visually appealing. So we wanted to use further filtering techniques to find the highest-quality pieces.</p>
 <p>We tried hand-designing cutoffs for various metrics, but this ended up taking far too much time and didn’t do a very good job of separating high- and low-quality data. So we turned to a learned classifier on these metrics instead. In the end, we narrowed it down to <a href="#c">12 metrics</a>.</p>
-<p>We labeled about 2,000 pieces by hand and trained a logistic regression classifier. This worked well, with a cross-validated area under the ROC curve (AUC) of about 0.86. Individually, none of these metrics got above an AUC of 0.69, which helps explain why tuning them individually didn’t work very well.</p>
+<p>We labeled about 2,000 pieces by hand and trained a logistic regression classifier. To see how well the filter matched our own judgment, we used cross-validation. Each time, we trained on part of the data and compared the classifier’s predictions with our labels on the pieces we’d held out.</p>
+<p>With all 12 metrics, we got an area under the ROC curve (AUC) of about 0.86. Classifiers trained on individual metrics never got above an AUC of 0.69, which explains why hand-tuning cutoffs didn’t work very well. No single metric clearly separated the high-quality pieces from the rest, but together they gave us a much better idea of whether a drawing fit the style we were looking for.</p>
 <p>We also found that the classifier was very precise. Very few of the samples it labeled good were actually of low quality, but some high-quality images didn’t end up being classified as such. This worked out well for us since we wanted our fine-tuning dataset to be as high quality as possible.</p>
 <p>After filtering, 22,993 of the 101,526 scraped pieces passed the quality classifier. We also kept 36,189 synthetic sketches before splitting the data. The <a href="#counts">dataset counts</a> are in Appendix A.</p>
 <h3>Data captioning</h3>
@@ -191,16 +194,16 @@
  / / / / / / /_/ / /_/ /  __/ /
 /_/ /_/ /_/\____/\__,_/\___/_/</span></h2>
 <p>Now that we have the data, we can use it to train a model. We took heavy inspiration from the LLaDA architecture for masked diffusion&nbsp;<a class="cite" href="#ref-3">[3]</a>, with some modifications to account for the spatial structure of ASCII art.</p>
-<p>Since we have a canvas instead of a regular sequence of text, we set up our data so that each piece lies on a grid of 32 rows and 64 columns, where each token is one character. A standard 1D position embedding would treat the grid as one long line. We want all cells to be able to attend to each other with 2D position information.</p>
+<p>Since we have a canvas instead of a regular sequence of text, we set up our data so that each piece lies on a grid of 32 rows and 64 columns, where each token is one character. A standard 1D position embedding would treat the grid as one long line. So we used 2D rotary position embeddings (RoPE), encoding the row in half of each attention head’s dimensions and the column in the other half.</p>
 <h3>Masked diffusion</h3>
 <p>The training and sampling processes work very similarly to those in image diffusion, but we mask characters instead of adding Gaussian noise to pixels.</p>
-<p>Say we take a drawing of a cat, cover up a random set of characters and ask the model to fill them back in. If we cover up a single whisker, this is a pretty easy task. If we cover up the whole cat, the model has to rely a lot more on the caption.</p>
-<p>We vary how much of the drawing we hide and compute the loss only on the cells we masked. At sampling time, we start with every cell masked. The model predicts a character for every masked cell, we keep a few of those predictions at random and we repeat the process until the drawing is complete.</p>
+<p>For training, we sample a masking ratio <var>t</var> for each piece and independently mask each token with probability <var>t</var>. Our model then predicts a distribution over characters at every cell, and we compute the cross-entropy loss only on the tokens we masked.</p>
+<p>For sampling, we start with the entire grid masked. At each step, we sample a character for every masked cell, pick 16 of those cells at random and keep their characters. We repeat this until we’ve filled in the entire grid.</p>
 <p>Why at random? We tried keeping the predictions the model was most confident about first. As it turns out, the one thing our model is really confident about is that most of the canvas should be blank. Only 2.7% of the cells ended up with visible characters that way, compared with 38.7% when we picked at random.</p>
 <h3>Getting the model to listen to us</h3>
 <p>During training, we drop the caption for a fraction of the pieces. The model therefore learns to draw both with and without a prompt.</p>
-<p>During sampling, each step runs the model twice on the current grid, once with the prompt and once without it. We can then amplify whatever the caption changes about the prediction, pushing the drawing toward the prompt. This is called classifier-free guidance.</p>
-<p>To choose the guidance strength, we swept <var>w</var> from 0 to 50. Low guidance gave us generic or off-prompt art. Very high guidance gave us repetitive patterns. We found experimentally that <var>w</var> = 5 worked best for us.</p>
+<p>At each sampling step, we get two predictions for each masked cell, one with the prompt and one without it. To calibrate our classifier-free guidance (CFG) weight, we tried values from 0 to 50.</p>
+<p>Too little guidance and we’d get a perfectly reasonable drawing of something we didn’t ask for. Too much and we’d start to see the same patterns over and over. We liked the results best at a guidance strength of 5.</p>
 <figure class="sweep">
   <div class="controls">
     <label>prompt
@@ -221,7 +224,6 @@
   </div>
   <figcaption>We used the large model that finished on <em>good</em> and kept the seed fixed for each prompt. <span id="observation"></span></figcaption>
 </figure>
-<p>The model architecture, training objective, data augmentation, sampling procedure and hyperparameters are in <a href="#d">Appendix D</a>.</p>
 </section>
 
 <section id="training">
@@ -231,9 +233,9 @@
 / /_/ /  / /_/ / / / / / / / / / /_/ /
 \__/_/   \__,_/_/_/ /_/_/_/ /_/\__, /
                               /____/</span></h2>
-<p>Below are some training experiments we conducted to see how well our models generalized across a wide range of prompts while maintaining the style we wanted. You can <a href="/">try all the models on our website</a>.</p>
+<p>Below are some training experiments we conducted to see how well our models generalized across a wide range of prompts while maintaining the style we wanted. For more details on the model architecture, data augmentation, training objective and hyperparameters, see <a href="#d">Appendix D. Model and training details</a>. You can <a href="/">try all the models on our website</a>.</p>
 <h3>Initial experiments on the original data</h3>
-<p>Our first experiments used the first cleaned version of the scraped ASCII art, with VLM-written captions. All three runs used a cosine learning rate schedule. In the tables below, we report validation loss, so lower is better.</p>
+<p>We started with the first cleaned version of the scraped ASCII art and the captions we generated with Opus. All three runs used a cosine learning rate schedule. In all the tables below, we report validation loss.</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Original data with and without captions">
 <table>
   <caption>Original data with and without captions</caption>
@@ -332,7 +334,7 @@
    `&gt;/''\&lt;`</pre>
     <figcaption>“a butterfly”</figcaption>
   </figure>
-  <figure>
+  <figure id="cat">
     <pre role="img" aria-label="ASCII sketch of a cat">    A   A_
     /\=/|/
    / 666 \
@@ -392,13 +394,13 @@ I~  b88p} {d88J  ~[
     <figcaption>“a rabbit”</figcaption>
   </figure>
 </div>
-<p>You can <a href="/">prompt the models yourself</a>. Type a prompt, pick a model and watch the denoising steps fill in the canvas character by character. To compare models, you can reuse the last seed under settings.</p>
+<p>If you want to play around with the models, <a href="/">the generator</a> defaults to the large model that finished on <em>good</em>. We recommend trying the same prompt with the large model that finished on <em>mix</em>. You can reuse the last seed under <em>settings</em> to keep the starting randomness the same.</p>
 <h3>Limitations and future work</h3>
-<p>Early models sometimes repeat shapes or drop stray initials into the canvas. The final models are cleaner, but hard prompts can still trip them up. As we saw above, finishing on the filtered <em>good</em> set gave us our best loss on good art, but the model partly forgot the sketch style during that decay.</p>
-<p>We’d still like to explore two of our original stretch goals, animating ASCII art using video textures and adding color. For animation we’d need consistency across frames, and for color we’d need a bigger vocabulary. These are the directions we’d like to explore next.</p>
-<h3>Conclusion</h3>
-<p>We set out to make a model that draws an ASCII sketch from a text prompt. Getting there took a dataset that mostly didn’t exist. We scraped decades of human-made ASCII art, cleaned, filtered and captioned it, and added synthetic sketches converted with our reimplementation of AISS. On top of that data we trained a masked diffusion transformer with 2D position information and finished training on the filtered, high-quality pieces.</p>
-<p>A few lessons stood out. The large model was ahead of the base model at every step where both were evaluated. Post-training on the filtered <em>good</em> set gave us our best loss on good art, while keeping the synthetic sketches in the last 10,000 steps preserved the sketch style. And the caption is doing real work, since every run’s loss drops when the model can see it.</p>
+<p>Our early models would sometimes draw the same thing twice or leave somebody’s initials in the corner. The later models are better about this, but we still get the occasional extra eye (<a href="#cat">take another look at the cat!</a>)</p>
+<p>Tough out-of-distribution prompts still trip them up, especially when we ask them to draw something they’ve rarely seen in the training data.</p>
+<p>Two of our original stretch goals were adding color and animating ASCII art. For color, we’d need to expand our vocabulary to account for the different colors each character could take on. For animation, we’d have to get the model to draw the same cat consistently from one frame to the next.</p>
+<p>We really enjoyed tackling the challenge of building this model end to end. We collected data, generated our own, experimented with the model architecture and tuned all the parameters to make our generations as good as possible.</p>
+<p>We hope you have fun using the model to generate some interesting sketches! More technical details in the <a href="#appendix">appendix below</a>.</p>
 </section>
 
 <section id="appendix">
@@ -419,22 +421,11 @@ I~  b88p} {d88J  ~[
 <p>There are multiple websites that have archived and categorized human-made ASCII art, so we started there for our initial data source. These websites are convenient since the art tends to be categorized, which makes captioning later on much easier. The categories look something like “religion &gt; churches,” which gives us a general idea of what each image is attempting to depict.</p>
 <p>We scraped asciiart.eu, ascii-art.de, ascii.co.uk, chris.com and the ASCII Art Emporium archive on Hugging Face. Typically, for each category, these sites either have separate pieces of art or one big text file with all the art in it. We split out individual pieces from the category-wide files and removed duplicates. This got us 35,857 unique ASCII sketches.</p>
 <h4>Usenet</h4>
-<p>Usenet is an older form of social media and still contains many samples of ASCII art that don’t appear on the gallery sites. However, the art generally isn’t categorized and comes with other irrelevant snippets of conversation, borders and banners that require special cleaning.</p>
-<p>In addition to splitting the pieces as before, we removed emails, URLs, prose, headers and borders. Some threads also read like email chains, where replies end up quoting previous messages, so we had to systematically trim duplicate sections. This got us an additional 65,669 deduplicated samples.</p>
+<p>Usenet is a discussion network where people post messages to groups organized by topic. People have been sharing ASCII art there for decades, often in the middle of a conversation.</p>
+<p>Usenet gave us another 65,669 pieces. We removed email addresses, URLs, headers, borders and prose, and trimmed quoted replies so we wouldn’t count the same piece every time someone replied to it.</p>
 <h4>Data cleaning</h4>
-<p>We implemented a heuristic cleaning pipeline to remove art that didn’t fit the specifications of our dataset. For the scraped pieces, we first cleaned up the text around the artwork.</p>
-<ul>
-  <li>Remove artist signatures and move them to a separate field in the JSON to keep the attribution.</li>
-  <li>Split collages into pieces at blank lines.</li>
-  <li>Remove artist captions at the top and bottom of the drawing.</li>
-</ul>
-<p>We applied the following checks to both scraped and synthetic data.</p>
-<ul>
-  <li>Remove pieces with non-ASCII characters, control sequences or significant chunks of text.</li>
-  <li>Remove pieces smaller than 3 rows by 6 columns.</li>
-  <li>Check that the drawing fits within 64 columns and 32 rows. For <em>mix</em>, we also cropped 7,162 slightly oversized drawings to fit.</li>
-  <li>Remove drawings that are too sparse (less than 4% ink) or too dense (more than 75% ink).</li>
-</ul>
+<p>We split collages at blank lines, removed captions above and below the drawings, and moved signatures into a separate field so we could keep the attribution. We also rejected pieces with non-ASCII characters or large chunks of text.</p>
+<p>But we still needed to make sure our data was of good quality, so we applied size and density checks to both the scraped and synthetic drawings. We dropped drawings with fewer than 3 rows or 6 columns, as well as drawings where fewer than 4% or more than 75% of the cells contained ink. For the original training set, we only kept drawings that fit on the canvas.</p>
 <div id="counts" class="table-wrap" tabindex="0" role="region" aria-label="Pieces at each stage of data collection">
 <table>
   <caption>Pieces at each stage of data collection</caption>
@@ -451,10 +442,18 @@ I~  b88p} {d88J  ~[
   </tbody>
 </table>
 </div>
-<p>Of the 76,203 human drawings in the final pool, 19,951 were in the high-quality subset. These are counts before the training and validation split. The synthetic sketches were only used in <em>mix</em>.</p>
+<p>Of the 101,526 human drawings we cleaned, 76,203 fit on our canvas either as they were or with a little cropping. Of those, 19,951 passed our quality filter. The table includes the drawings we later set aside for validation, which is why the counts here are higher than the training counts above.</p>
+<p>For <em>all</em>, we used human drawings that fit without cropping. For <em>good</em>, we kept just the high-quality pieces from <em>all</em>. For <em>mix</em>, we started with <em>all</em> and added 7,162 slightly oversized human drawings cropped to fit, along with the synthetic sketches from the five datasets in the table.</p>
 <h4 id="captions">Captioning</h4>
-<p>For each scraped piece, we asked for a short noun phrase of two to five words, a sentence of at most 15 words, and a longer caption of one or two sentences describing the pose, details and composition. We picked one of the three at random each time we loaded the piece.</p>
-<p>The captioner also gave us a confidence score between 0 and 1. If it marked a piece as unclear or gave it a score below 0.5, we still trained on the drawing, just without a caption. We prefixed captions for synthetic data with the word <code>sketch</code> so we could ask for that style explicitly.</p>
+<p>We rendered each scraped piece in a monospace font and sent the image to Claude Opus 5.5&nbsp;<a class="cite" href="#ref-10">[10]</a> along with its title and category. We asked Opus to use these as hints and to trust the image if the two disagreed. We wanted captions that sounded like something you’d type into the generator, so we asked it to describe the subject, ignore signatures and leave out words like “ASCII” and “drawing.”</p>
+<p>We asked for three levels of detail and picked one at random each time we loaded the piece during training.</p>
+<ul>
+  <li><em>Short</em> was a two- to five-word noun phrase, like “a sitting cat.”</li>
+  <li><em>Medium</em> was a sentence of up to 15 words describing the subject, its pose or what it was doing.</li>
+  <li><em>Long</em> was one or two sentences of up to 30 words in total, including two or three details that stood out.</li>
+</ul>
+<p>Opus also gave us a confidence score between 0 and 1. If it marked a piece as unclear or gave it a score below 0.5, we still trained on the drawing, just without a caption.</p>
+<p>For synthetic sketches, we captioned each source drawing once and reused the captions across all sizes of that drawing. We prefixed each caption with the word <code>sketch</code> so we could ask for that style explicitly.</p>
 <h4 id="vocabulary">Vocabulary size and trimming</h4>
 <p>We wanted to preserve the large vocabulary of human-made ASCII art. At the same time, we wanted to reduce the vocabulary size enough to ensure that the model could properly learn how to use each character. So we decided to replace a character only if it was rare in human art and another character we were keeping could stand in for it.</p>
 <p>We measured the former by the frequency of the character in our dataset and the latter by alignment-insensitive shape similarity&nbsp;<a class="cite" href="#ref-1">[1]</a>, a log-polar shape descriptor based on shape contexts&nbsp;<a class="cite" href="#ref-11">[11]</a>. After sweeping over thresholds and looking at candidate generations, we replaced nine characters.</p>
@@ -506,7 +505,7 @@ F → P     q → o     U → u</pre>
   <figcaption>The COCO masks let us draw just the giraffe and leave the rest of the scene out of it.</figcaption>
 </figure>
 <h3 id="c">C. Quality filtering</h3>
-<p>We asked ourselves four questions about each piece. Here’s how we turned those questions into the 12 features we used for logistic regression.</p>
+<p>The 12 metrics we chose fell under four major themes, each of which helped us determine how well a piece met our constraints.</p>
 <h4>Is it a reasonable shape and size?</h4>
 <ul>
   <li>Aspect ratio</li>
@@ -562,7 +561,10 @@ F → P     q → o     U → u</pre>
 </table>
 </div>
 <h4>Data augmentation</h4>
-<p>We mirror drawings horizontally with probability 0.5, skipping pieces with words in them. We reverse each row and swap directional characters, so <code>/</code> becomes <code>\</code>, <code>(</code> becomes <code>)</code> and <code>d</code> becomes <code>b</code>. Independently, with probability 0.5, we shift the drawing to a random location that keeps it on the canvas.</p>
+<p>We also perform two types of data augmentation during training, each independently with probability 0.5.</p>
+<p>For the mirror flip, we pad each row to the width of the drawing, reverse it and swap characters that change direction when reflected. For example, <code>/</code> becomes <code>\</code>, <code>(</code> becomes <code>)</code> and <code>d</code> becomes <code>b</code>. We skip the flip if we see three or more letters in a row so we don’t end up with words written backwards.</p>
+<p>We also asked Opus to leave “left” and “right” out of the captions. Otherwise, a drawing captioned “a cat facing left” would have the cat facing right half the time.</p>
+<p>For drawings smaller than the 32 × 64 grid, we also randomly shift the drawing. Normally, we place its top left corner at the top left of the canvas. For a shift, we sample a row and a column uniformly from the positions where the whole drawing still fits. This way, the model gets to see the same drawing in different orientations and anywhere on the canvas.</p>
 <h4>One training step</h4>
 <ol>
   <li>Sample a masking probability <var>t</var> uniformly between 0.001 and 1 for each drawing.</li>
@@ -585,7 +587,7 @@ F → P     q → o     U → u</pre>
 <h4>Text conditioning and classifier-free guidance</h4>
 <p>During training, 10% of captions are replaced by a learned null token, in addition to the pieces that never had a caption. During sampling, we run the model with the prompt and with the null token in the same batch and combine the logits.</p>
 <div class="equation">logits = uncond + w × (cond − uncond)</div>
-<p>At <var>w</var> = 1, we get ordinary conditional sampling. When <var>w</var> &gt; 1, we amplify whatever the caption changes about the prediction.</p>
+<p>At <var>w</var> = 0, we sample without a caption. At <var>w</var> = 1, we get ordinary conditional sampling. We used <var>w</var> = 5 as the default in <a href="/">the generator</a>.</p>
 <h4>Sampling a drawing</h4>
 <p>We start with every cell masked and repeat these steps 128 times.</p>
 <ol>
